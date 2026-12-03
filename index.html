@@ -18,6 +18,7 @@ async function submit(){const email=$('em').value.trim(),password=$('pw').value;
   const {data,error}=await sb.auth.signUp({email,password});if(error)return toast(error.message);
   if(!data.session)return toast('Check your email to confirm, then sign in.')}
  else{const {error}=await sb.auth.signInWithPassword({email,password});if(error)return toast(error.message)}
- location.href='app.html'}
-sb.auth.getSession().then(({data})=>{if(data.session)location.href='app.html'});draw();
+ await enter()}
+async function enter(){const {data}=await sb.rpc('is_admin');location.href=data===true?'admin.html':'app.html'}
+sb.auth.getSession().then(({data})=>{if(data.session)enter()});draw();
 </script></body></html>
