@@ -1,0 +1,23 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cat Ki Wil</title><link rel="stylesheet" href="styles.css"></head><body>
+<div class="login"><h1 style="margin:0 auto 6px;font-size:48px">Cat Ki Wil</h1><p style="color:var(--mu);margin:0 0 4px">Run your whole business in one place.</p>
+<p class="k" style="margin-bottom:24px">A system built by Katic Media</p>
+<div class="card" id="box"></div></div><div id="toast"></div>
+<script type="module">
+import { sb } from './supabase.js';
+const $=i=>document.getElementById(i),toast=t=>{$('toast').textContent=t;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',3500)};
+let mode='in';
+function draw(){$('box').innerHTML=(mode=='up'?`<label>Business name<input id="bn"></label><br><label>Your name<input id="on"></label><br>`:'')+
+`<label>Email<input id="em" type="email"></label><br><label>Password<input id="pw" type="password"></label><br>
+<button class="gold" style="width:100%" id="go">${mode=='up'?'Register business (30-day free trial)':'Sign in'}</button>
+<p class="k" style="text-align:center;margin:14px 0 0"><a href="#" id="sw">${mode=='up'?'Already registered? Sign in':'New here? Register your business'}</a></p>`;
+$('sw').onclick=e=>{e.preventDefault();mode=mode=='up'?'in':'up';draw()};$('go').onclick=submit}
+async function submit(){const email=$('em').value.trim(),password=$('pw').value;
+ if(mode=='up'){const bn=$('bn').value.trim(),on=$('on').value.trim();if(!bn||!on||password.length<8)return toast('Fill every field (password 8+ characters)');
+  localStorage.setItem('pending',JSON.stringify({biz:bn,name:on}));
+  const {data,error}=await sb.auth.signUp({email,password});if(error)return toast(error.message);
+  if(!data.session)return toast('Check your email to confirm, then sign in.')}
+ else{const {error}=await sb.auth.signInWithPassword({email,password});if(error)return toast(error.message)}
+ location.href='app.html'}
+sb.auth.getSession().then(({data})=>{if(data.session)location.href='app.html'});draw();
+</script></body></html>
