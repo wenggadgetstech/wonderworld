@@ -1,3 +1,5 @@
-// The anon/public key is meant to be public. NEVER put the service_role key here.
-export const SUPABASE_URL = 'https://mveuhdpgehttmoegpbwv.supabase.co';
-export const SUPABASE_KEY = 'PASTE-YOUR-ANON-PUBLIC-KEY-HERE';
+// Supabase settings. Leave both empty to run in demo mode (data saved in the browser only).
+// The publishable key is safe in the browser as long as Row Level Security is on (see supabase.sql).
+// Never put a secret or service_role key here.
+const SUPABASE_URL = "https://agarqtkglngpsbmxukba.supabase.co";
+const SUPABASE_KEY = "sb_publishable_mPLUT9EnhMMIqdJ1jjX9Fg_VxCZtxPz";
