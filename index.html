@@ -9,10 +9,11 @@ const $=i=>document.getElementById(i),toast=t=>{$('toast').textContent=t;$('toas
 let mode='in';
 function draw(){$('box').innerHTML=(mode=='up'?`<label>Business name<input id="bn"></label><br><label>Your name<input id="on"></label><br>`:'')+
 `<label>Email<input id="em" type="email"></label><br><label>Password<input id="pw" type="password"></label><br>
-<button class="gold" style="width:100%" id="go">${mode=='up'?'Register business (30-day free trial)':'Sign in'}</button>
-<p class="k" style="text-align:center;margin:14px 0 0"><a href="#" id="sw">${mode=='up'?'Already registered? Sign in':'New here? Register your business'}</a></p>`;
-$('sw').onclick=e=>{e.preventDefault();mode=mode=='up'?'in':'up';draw()};$('go').onclick=submit}
+<button class="gold" style="width:100%" id="go">${mode=='up'?'Register business (30-day free trial)':mode=='staff'?'Create staff login':'Sign in'}</button>
+<p class="k" style="text-align:center;margin:14px 0 0"><a href="#" id="sw">${mode=='in'?'New here? Register your business':'Already registered? Sign in'}</a>${mode=='in'?'<br><a href="#" id="sw2">Staff member? Create your login</a>':''}</p>`;
+$('sw').onclick=e=>{e.preventDefault();mode=mode=='in'?'up':'in';draw()};if($('sw2'))$('sw2').onclick=e=>{e.preventDefault();mode='staff';draw()};$('go').onclick=submit}
 async function submit(){const email=$('em').value.trim(),password=$('pw').value;
+ if(mode=='staff'){if(password.length<8)return toast('Password needs 8+ characters');const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+'/index.html'}});if(error)return toast(error.message);if(!data.session){$('box').innerHTML='<h2 style="margin:0 0 8px">Check your email</h2><p>Open the confirmation link, then ask your owner to add your email under Settings.</p>';return}return enter()}
  if(mode=='up'){const bn=$('bn').value.trim(),on=$('on').value.trim();if(!bn||!on||password.length<8)return toast('Fill every field (password 8+ characters)');
   localStorage.setItem('pending',JSON.stringify({biz:bn,name:on}));
   const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+'/index.html'}});if(error)return toast(error.message);
