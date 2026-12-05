@@ -15,10 +15,13 @@ $('sw').onclick=e=>{e.preventDefault();mode=mode=='up'?'in':'up';draw()};$('go')
 async function submit(){const email=$('em').value.trim(),password=$('pw').value;
  if(mode=='up'){const bn=$('bn').value.trim(),on=$('on').value.trim();if(!bn||!on||password.length<8)return toast('Fill every field (password 8+ characters)');
   localStorage.setItem('pending',JSON.stringify({biz:bn,name:on}));
-  const {data,error}=await sb.auth.signUp({email,password});if(error)return toast(error.message);
-  if(!data.session)return toast('Check your email to confirm, then sign in.')}
+  const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+'/index.html'}});if(error)return toast(error.message);
+  if(!data.session){$('box').innerHTML=`<h2 style="margin:0 0 8px">Check your email</h2><p>We sent a confirmation link to <b>${email.replace(/[<>&"]/g,'')}</b>. Open it to confirm your address and you will be signed in automatically.</p><p class="k">Nothing arrived? Check spam, or wait a minute and register again.</p>`;return}}
  else{const {error}=await sb.auth.signInWithPassword({email,password});if(error)return toast(error.message)}
  await enter()}
 async function enter(){const {data}=await sb.rpc('is_admin');location.href=data===true?'admin.html':'app.html'}
-sb.auth.getSession().then(({data})=>{if(data.session)enter()});draw();
+const confirmed=/type=(signup|email)/.test(location.hash+location.search);
+sb.auth.getSession().then(({data})=>{if(confirmed)history.replaceState(null,'',location.pathname);
+ if(data.session){if(confirmed){$('box').innerHTML='<h2 style="margin:0 0 8px;color:#1f8a43">\u2713 Email confirmed</h2><p>Your account is ready. Taking you in\u2026</p>';setTimeout(enter,1800)}else enter()}
+ else{draw();if(confirmed)$('box').insertAdjacentHTML('afterbegin','<p style="color:#1f8a43;font-weight:600;margin:0 0 12px">\u2713 Your email is confirmed. Please sign in.</p>')}});
 </script></body></html>

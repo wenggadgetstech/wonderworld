@@ -12,8 +12,8 @@ const tbl=(h,r)=>r.length?`<div class="wrap"><table><tr>${h.map(x=>`<th class="$
 async function boot(){
  const {data:{session}}=await sb.auth.getSession();if(!session)return location.href='index.html';
  let {data:m}=await sb.from('members').select('role,name,business:businesses(*)').limit(1);
- if(!m||!m.length){const p=JSON.parse(localStorage.getItem('pending')||'null');
-  if(!p){$('main').textContent='No business found for this account.';return}
+ if(!m||!m.length){const {data:adm}=await sb.rpc('is_admin');if(adm===true)return location.href='admin.html';const p=JSON.parse(localStorage.getItem('pending')||'null');
+  if(!p){$('nav').innerHTML='';$('main').innerHTML=`<h1>Set up your business</h1><div class="card"><p class="k">No business is linked to this account yet. Create one to start your 30-day free trial.</p><div class="row"><label>Business name<input id="nb"></label><label>Your name<input id="no"></label><button class="gold" onclick="createBiz()">Create business</button></div></div>`;return}
   const {error}=await sb.rpc('register_business',{p_name:p.biz,p_owner:p.name});if(error)return toast(error.message);
   localStorage.removeItem('pending');return boot()}
  B=m[0].business;ROLE=m[0].role;document.documentElement.dataset.grad=B.settings.grad||'gold';$('lg').textContent='● '+B.name;
@@ -54,4 +54,5 @@ window.addLine=()=>{const p=P.find(x=>x.id==v('sp')),q=num('sq');if(!p||q<=0)ret
 window.sell=async()=>{if(!cart.length)return toast('Cart is empty');const t=cart.reduce((x,l)=>x+l.q*l.pr,0);
  const {error}=await sb.rpc('complete_sale',{p_business:B.id,p_customer:v('sc')||null,p_kind:v('sk'),p_section:+v('ss'),p_paid:v('sd')===''?t:num('sd'),p_items:cart.map(l=>({product_id:l.id,qty:l.q,price:l.pr}))});
  if(error)return toast(error.message);cart.length=0;toast('Sale recorded');go('sales')};
+window.createBiz=async()=>{const b=$('nb').value.trim(),o=$('no').value.trim();if(!b||!o)return toast('Enter both names');const {error}=await sb.rpc('register_business',{p_name:b,p_owner:o});if(error)return toast(error.message);boot()};
 boot();
