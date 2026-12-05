@@ -1,8 +1,8 @@
 import { sb } from './supabase.js';
 const $=i=>document.getElementById(i),v=i=>$(i).value,num=i=>parseFloat(v(i))||0;
 const U=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const SEC=['Section A','Section B','Section C'],TABS=[['products','Products'],['customers','Customers'],['sales','Sales']];
-let B,ROLE,tab='products',cart=[],P=[],C=[];
+const SEC=['Section A','Section B','Section C'],TABS=[['overview','Overview'],['sales','Sales'],['salespeople','Salespeople'],['customers','Customers'],['products','Products'],['money','Money']];
+let B,ROLE,tab='overview',cart=[],P=[],C=[];
 const M=n=>(B.settings.currency||'UGX')+' '+Math.round(n).toLocaleString();
 const toast=t=>{$('toast').textContent=t;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',3500)};
 const opts=(a,f)=>a.map(x=>`<option value="${x.id}">${U(f(x))}</option>`).join('');
@@ -54,5 +54,53 @@ window.addLine=()=>{const p=P.find(x=>x.id==v('sp')),q=num('sq');if(!p||q<=0)ret
 window.sell=async()=>{if(!cart.length)return toast('Cart is empty');const t=cart.reduce((x,l)=>x+l.q*l.pr,0);
  const {error}=await sb.rpc('complete_sale',{p_business:B.id,p_customer:v('sc')||null,p_kind:v('sk'),p_section:+v('ss'),p_paid:v('sd')===''?t:num('sd'),p_items:cart.map(l=>({product_id:l.id,qty:l.q,price:l.pr}))});
  if(error)return toast(error.message);cart.length=0;toast('Sale recorded');go('sales')};
+const today=()=>new Date().toISOString().slice(0,10),sum=(a,f)=>a.reduce((n,x)=>n+Number(f(x)||0),0);
+let R='';window._loads=[];
+const gridS='display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:18px';
+const stat=(k,val,c)=>`<div class="card" style="margin:0"><div class="k">${k}</div><h2 style="margin:2px 0 0;${c?'color:'+c:''}">${val}</h2></div>`;
+
+V.overview=async()=>{
+ const q=t=>sb.from(t).select('*'),d=r=>r.data||[];
+ const [s,st,cp,ex,sp,sup,cu,sf,pr]=await Promise.all([q('sales'),q('settlements'),q('customer_payments'),q('expenses'),q('salary_payments'),q('supplier_payments'),q('customers'),q('staff'),sb.from('products').select('*,stock_levels(qty)')]);
+ const td=today(),mo=td.slice(0,7),dy=x=>String(x.created_at).slice(0,10);
+ const sales=f=>sum(d(s).filter(x=>f(dy(x))),x=>x.total)+sum(d(st).filter(x=>f(dy(x))),x=>x.sold_value);
+ const cash=sum(d(s),x=>x.paid)+sum(d(st),x=>x.cash)+sum(d(cp),x=>x.amount)-sum(d(ex),x=>x.amount)-sum(d(sp),x=>x.amount)-sum(d(sup),x=>x.amount);
+ const tot=p=>sum(p.stock_levels,x=>x.qty),low=d(pr).filter(p=>p.reorder_level>0&&tot(p)<=p.reorder_level);
+ const days=[...Array(7)].map((_,i)=>{const t=new Date(Date.now()-(6-i)*864e5).toISOString().slice(0,10);return[t.slice(5),sales(x=>x==t)]}),mx=Math.max(1,...days.map(x=>x[1]));
+ const by=d(sf).map(p=>[p.name,sum(d(st).filter(x=>x.staff_id==p.id),x=>x.sold_value)]).filter(x=>x[1]>0),bm=Math.max(1,...by.map(x=>x[1]));
+ return`<h1>Overview</h1><div style="${gridS}">${stat('Sales today',M(sales(x=>x==td)))}${stat('Sales this month',M(sales(x=>x.startsWith(mo))))}${stat('Cash position',M(cash))}${stat('Owed by customers',M(sum(d(cu),x=>x.balance)))}${stat('Salesperson shortages',M(sum(d(sf),x=>x.shortage)),sum(d(sf),x=>x.shortage)>0?'#d70015':'')}${stat('Stock value (cost)',M(sum(d(pr),p=>tot(p)*p.cost)))}${stat('Expenses this month',M(sum(d(ex).filter(x=>dy(x).startsWith(mo)),x=>x.amount)+sum(d(sp).filter(x=>dy(x).startsWith(mo)),x=>x.amount)))}</div>
+ <div style="${gridS.replace('200px','300px')}"><div class="card" style="margin:0"><h2>Last 7 days</h2><div style="display:flex;align-items:flex-end;gap:10px;height:120px">${days.map(([l,x])=>`<div style="flex:1;text-align:center;font-size:11px;color:var(--mu);display:flex;flex-direction:column;justify-content:flex-end;height:100%"><i style="display:block;background:var(--grad);border-radius:6px 6px 0 0;margin-bottom:4px;height:${Math.max(2,x/mx*90)}px"></i>${l}</div>`).join('')}</div></div>
+ <div class="card" style="margin:0"><h2>Sales by salesperson</h2>${by.length?by.map(([n,x])=>`<div style="display:flex;align-items:center;gap:10px;margin:7px 0;font-size:13px"><span style="width:90px;color:var(--mu)">${U(n)}</span><i style="display:block;height:10px;border-radius:5px;background:var(--grad);width:${x/bm*55}%"></i><span>${M(x)}</span></div>`).join(''):'<p class="k">Appears after the first evening balance.</p>'}</div></div>
+ ${low.length?`<div class="card" style="margin-top:18px"><h2>Low stock</h2>${tbl(['Product','#In stock','#Reorder level'],low.map(p=>`<tr><td>${U(p.name)}</td><td class="n" style="color:#d70015">${tot(p)} ${p.unit}</td><td class="n">${p.reorder_level}</td></tr>`))}</div>`:''}`};
+
+V.salespeople=async()=>{
+ const [a,b,c]=await Promise.all([sb.from('staff').select('*').eq('role','Salesperson').order('name'),sb.from('rep_loads').select('staff_id,qty,product:products(id,name,price,unit)'),sb.from('products').select('id,name,unit').order('name')]);
+ const reps=a.data||[],loads=b.data||[],prods=c.data||[];if(!reps.find(x=>x.id==R))R=reps[0]?.id||'';
+ window._loads=loads.filter(l=>l.staff_id==R);const out=id=>sum(loads.filter(l=>l.staff_id==id),l=>l.qty);
+ const sel=(id)=>reps.map(x=>`<option value="${x.id}" ${x.id==id?'selected':''}>${U(x.name)}</option>`).join('');
+ return`<h1>Salespeople</h1>${reps.length?'':'<div class="card"><p>Add your salespeople under <b>Money → Staff</b> (role: Salesperson), then come back.</p></div>'}
+ <div style="${gridS}">${reps.map(x=>stat(U(x.name),M(x.shortage),x.shortage>0?'#d70015':'').replace('</h2>',`</h2><div class="k">carried shortage · ${out(x.id)} units out</div>`)).join('')}</div>
+ <div class="card"><h2>Dispatch or refill</h2><div class="row"><label>Salesperson<select id="dr">${sel(R)}</select></label><label>Product<select id="dp">${opts(prods,p=>`${p.name} (${p.unit})`)}</select></label><label>From<select id="ds">${secOpts()}</select></label><label>Qty<input id="dq" type="number" min="0"></label><label>Type<select id="dt"><option value="dispatch">Dispatch</option><option value="refill">Refill</option></select></label><button class="gold" onclick="dispatch()">Load</button></div></div>
+ <div class="card"><h2>Evening balance</h2><div class="row"><label>Salesperson<select onchange="setRep(this.value)">${sel(R)}</select></label><label>Returned stock goes to<select id="rs">${secOpts()}</select></label></div>
+ ${window._loads.length?tbl(['Product','#With rep','#Price','#Returned'],window._loads.map(l=>`<tr><td>${U(l.product.name)}</td><td class="n">${l.qty}</td><td class="n">${M(l.product.price)}</td><td class="n"><input id="rt_${l.product.id}" type="number" min="0" value="0" style="width:90px" oninput="calc()"></td></tr>`)):'<p class="k">No stock out with this salesperson.</p>'}
+ <div class="row" style="margin-top:14px"><label>Cash handed in<input id="cash" type="number" oninput="calc()"></label><div style="flex:2" id="bal" class="k">Enter returns and cash.</div><button class="gold" onclick="settle()">Close balance</button></div></div>`};
+window.setRep=id=>{R=id;go('salespeople')};
+window.dispatch=async()=>{const q=num('dq');if(!v('dr')||!v('dp')||q<=0)return toast('Fill all fields');const {error}=await sb.rpc('dispatch_to_rep',{p_business:B.id,p_staff:v('dr'),p_product:v('dp'),p_section:+v('ds'),p_qty:q,p_kind:v('dt')});if(error)return toast(error.message);R=v('dr');toast('Stock loaded');go('salespeople')};
+window.calc=()=>{let val=0;window._loads.forEach(l=>{val+=(l.qty-Math.min(l.qty,num('rt_'+l.product.id)))*l.product.price});const sh=val-num('cash');$('bal').innerHTML=`Sold value <b>${M(val)}</b> · `+(sh>0?`Shortage <b style="color:#d70015">${M(sh)}</b>`:sh<0?`Over by <b style="color:#1f8a43">${M(-sh)}</b> (reduces carried shortage)`:'Balanced')};
+window.settle=async()=>{if(!window._loads.length)return toast('Nothing to balance');const ret=window._loads.map(l=>({product_id:l.product.id,qty:Math.min(l.qty,num('rt_'+l.product.id))}));
+ const {error}=await sb.rpc('settle_rep',{p_business:B.id,p_staff:R,p_returns:ret,p_section:+v('rs'),p_cash:num('cash')});if(error)return toast(error.message);toast('Balance closed');go('salespeople')};
+
+V.money=async()=>{
+ const [s,e,p]=await Promise.all([sb.from('staff').select('*').order('name'),sb.from('expenses').select('*').order('created_at',{ascending:false}).limit(15),sb.from('salary_payments').select('*,staff(name)').order('created_at',{ascending:false}).limit(10)]);
+ const staff=s.data||[],dd=x=>String(x.created_at).slice(0,10);
+ return`<h1>Money</h1><div class="card"><h2>Record expense</h2><div class="row"><label>Category<select id="ec">${['Fuel','Transport','Rent','Utilities','Meals','Repairs','Other'].map(x=>`<option>${x}</option>`).join('')}</select></label><label>Amount<input id="ea" type="number"></label><label style="flex:2">Note<input id="en"></label><button class="gold" onclick="addExpense()">Save</button></div>
+ ${tbl(['Date','Category','Note','#Amount'],(e.data||[]).map(x=>`<tr><td>${dd(x)}</td><td>${U(x.category)}</td><td>${U(x.note||'')}</td><td class="n">${M(x.amount)}</td></tr>`))}</div>
+ <div class="card"><h2>Staff and salaries</h2>${tbl(['Name','Role','#Salary','#Carried shortage','Pay'],staff.map(x=>`<tr><td>${U(x.name)}</td><td>${x.role}</td><td class="n">${M(x.salary)}</td><td class="n" style="${x.shortage>0?'color:#d70015':''}">${M(x.shortage)}</td><td><input id="sd_${x.id}" type="number" placeholder="Deduct shortage" style="width:130px"> <button onclick="paySalary('${x.id}')" style="padding:5px 12px">Pay</button></td></tr>`))}
+ <h2 style="margin-top:22px">Add staff</h2><div class="row"><label>Name<input id="sn"></label><label>Role<select id="sr"><option>Salesperson</option><option>Staff</option></select></label><label>Monthly salary<input id="ss" type="number"></label><button class="gold" onclick="addStaff()">Add</button></div></div>
+ <div class="card"><h2>Salary history</h2>${tbl(['Date','Name','#Paid','#Shortage deducted'],(p.data||[]).map(x=>`<tr><td>${dd(x)}</td><td>${U(x.staff?.name||'')}</td><td class="n">${M(x.amount)}</td><td class="n">${M(x.shortage_deducted)}</td></tr>`))}</div>`};
+window.addExpense=async()=>{const a=num('ea');if(a<=0)return toast('Enter an amount');const {error}=await sb.from('expenses').insert({business_id:B.id,category:v('ec'),amount:a,note:v('en')});if(error)return toast(error.message);toast('Expense saved');go('money')};
+window.addStaff=async()=>{if(!v('sn').trim())return toast('Enter a name');const {error}=await sb.from('staff').insert({business_id:B.id,name:v('sn').trim(),role:v('sr'),salary:num('ss')});if(error)return toast(error.message);go('money')};
+window.paySalary=async id=>{const {error}=await sb.rpc('pay_salary',{p_business:B.id,p_staff:id,p_deduct:num('sd_'+id)});if(error)return toast(error.message);toast('Salary paid');go('money')};
+
 window.createBiz=async()=>{const b=$('nb').value.trim(),o=$('no').value.trim();if(!b||!o)return toast('Enter both names');const {error}=await sb.rpc('register_business',{p_name:b,p_owner:o});if(error)return toast(error.message);boot()};
 boot();
