@@ -35,7 +35,7 @@ async function hold(){if(!cart.length)return toast('Cart is empty');
 function resume(id){if(cart.length&&!confirm('Replace the current cart?'))return;const h=H.find(x=>x.id==id);cart=h.items;heldId=id;$('hl').value=h.label||'';$('cu').value=h.customer_id||'';$('sc').value=h.warehouse_id||'';setKind(h.kind)}
 async function drop(id){if(!confirm('Delete this held receipt?'))return;await sb.from('held_sales').delete().eq('id',id);if(heldId==id)heldId=null;await reload()}
 async function pay(){if(!cart.length)return toast('Cart is empty');const t=tot(),given=$('pd').value===''?t:num('pd');
- const {data:id,error}=await sb.rpc('complete_sale',{p_business:B.id,p_customer:$('cu').value||null,p_kind:kind,p_warehouse:sec(),p_paid:given,p_items:cart.map(l=>({product_id:l.id,qty:l.q,price:l.pr}))});
+ const {data:id,error}=await sb.rpc('complete_sale',{p_business:B.id,p_customer:$('cu').value||null,p_kind:kind,p_warehouse:sec(),p_paid:given,p_method:$('pm').value,p_items:cart.map(l=>({product_id:l.id,qty:l.q,price:l.pr}))});
  if(error)return toast(error.message);
  const {data:s}=await sb.from('sales').select('invoice_no,created_at').eq('id',id).single();
  if(heldId){await sb.from('held_sales').delete().eq('id',heldId);heldId=null}
