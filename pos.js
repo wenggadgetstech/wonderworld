@@ -5,7 +5,7 @@ const toast=t=>{$('toast').textContent=t;$('toast').style.display='block';setTim
 let B,P=[],C=[],H=[],cart=[],kind='retail',heldId=null;
 const M=n=>(B.settings.currency||'UGX')+' '+Math.round(n).toLocaleString();
 const pr=p=>kind=='retail'?(p.retail_price||p.price):p.price,tot=()=>cart.reduce((a,l)=>a+l.q*l.pr,0);
-const sec=()=>+$('sc').value,stock=p=>{const q=Number((p.stock_levels.find(s=>s.section==sec())||{}).qty||0);return kind=='retail'?q*(p.pack||1):q};
+const sec=()=>$('sc').value,stock=p=>{const q=Number((p.stock_levels.find(s=>s.warehouse_id==sec())||{}).qty||0);return kind=='retail'?q*(p.pack||1):q};
 
 async function boot(){
  const {data:{session}}=await sb.auth.getSession();if(!session)return location.href='index.html';
@@ -15,7 +15,7 @@ async function boot(){
  if(!s||s.suspended||!(new Date(s.trial_ends)>now||(s.paid_until&&new Date(s.paid_until)>now)))return location.href='app.html';
  await reload();$('q').oninput=tiles;$('sc').onchange=tiles;$('kr').onclick=()=>setKind('retail');$('kw').onclick=()=>setKind('wholesale');
  $('hold').onclick=hold;$('pay').onclick=pay;$('out').onclick=async()=>{await sb.auth.signOut();location.href='index.html'};const md=B.settings.mode||'both';if(md!='both')document.querySelector('.seg').style.display='none';setKind(md=='wholesale'?'wholesale':'retail')}
-async function reload(){const [a,b,c]=await Promise.all([sb.from('products').select('*,stock_levels(section,qty)').order('name'),sb.from('customers').select('id,name').order('name'),sb.from('held_sales').select('*').order('created_at')]);
+async function reload(){const [a,b,c,w]=await Promise.all([sb.from('products').select('*,stock_levels(warehouse_id,qty)').order('name'),sb.from('customers').select('id,name').order('name'),sb.from('held_sales').select('*').order('created_at'),sb.from('warehouses').select('id,name').eq('active',true).order('created_at')]);{const cur=$('sc').value;$('sc').innerHTML=(w.data||[]).map(x=>`<option value="${x.id}">${U(x.name)}</option>`).join('')||'<option value="">Set up a warehouse in Settings</option>';if(cur)$('sc').value=cur}
  P=a.data||[];C=b.data||[];H=c.data||[];$('cu').innerHTML='<option value="">Walk-in (cash)</option>'+C.map(x=>`<option value="${x.id}">${U(x.name)}</option>`).join('');renderHeld();tiles()}
 function setKind(k){kind=k;$('kr').classList.toggle('on',k=='retail');$('kw').classList.toggle('on',k=='wholesale');
  cart.forEach(l=>{const p=P.find(x=>x.id==l.id);if(p)l.pr=pr(p)});tiles();renderCart()}
@@ -28,13 +28,13 @@ function renderCart(){$('cart').innerHTML=(cart.length?`<table>${cart.map((l,i)=
 function renderHeld(){$('hn').textContent=H.length?`(${H.length})`:'';$('held').innerHTML=H.length?H.map(h=>`<div class="row" style="align-items:center;border-bottom:1px solid var(--ln);padding:8px 0;margin:0"><div style="flex:1"><b>${U(h.label||'Held sale')}</b><br><span class="k">${new Date(h.created_at).toTimeString().slice(0,5)} · ${h.items.length} items · ${M(h.items.reduce((a,l)=>a+l.q*l.pr,0))}</span></div><button class="gold" data-r="${h.id}" style="padding:5px 14px">Resume</button><button data-x="${h.id}" style="padding:5px 12px;background:#2c2c2e">Delete</button></div>`).join(''):'<p class="k">No held receipts.</p>';
  [...document.querySelectorAll('[data-r]')].forEach(e=>e.onclick=()=>resume(e.dataset.r));[...document.querySelectorAll('[data-x]')].forEach(e=>e.onclick=()=>drop(e.dataset.x))}
 async function hold(){if(!cart.length)return toast('Cart is empty');
- const row={business_id:B.id,label:$('hl').value.trim()||'Held sale',customer_id:$('cu').value||null,kind,section:sec(),items:cart};
+ const row={business_id:B.id,label:$('hl').value.trim()||'Held sale',customer_id:$('cu').value||null,kind,warehouse_id:sec()||null,items:cart};
  const {error}=heldId?await sb.from('held_sales').update(row).eq('id',heldId):await sb.from('held_sales').insert(row);if(error)return toast(error.message);
  cart=[];heldId=null;$('hl').value='';$('pd').value='';await reload();renderCart();toast('Receipt held')}
-function resume(id){if(cart.length&&!confirm('Replace the current cart?'))return;const h=H.find(x=>x.id==id);cart=h.items;heldId=id;$('hl').value=h.label||'';$('cu').value=h.customer_id||'';$('sc').value=h.section;setKind(h.kind)}
+function resume(id){if(cart.length&&!confirm('Replace the current cart?'))return;const h=H.find(x=>x.id==id);cart=h.items;heldId=id;$('hl').value=h.label||'';$('cu').value=h.customer_id||'';$('sc').value=h.warehouse_id||'';setKind(h.kind)}
 async function drop(id){if(!confirm('Delete this held receipt?'))return;await sb.from('held_sales').delete().eq('id',id);if(heldId==id)heldId=null;await reload()}
 async function pay(){if(!cart.length)return toast('Cart is empty');const t=tot(),given=$('pd').value===''?t:num('pd');
- const {data:id,error}=await sb.rpc('complete_sale',{p_business:B.id,p_customer:$('cu').value||null,p_kind:kind,p_section:sec(),p_paid:given,p_items:cart.map(l=>({product_id:l.id,qty:l.q,price:l.pr}))});
+ const {data:id,error}=await sb.rpc('complete_sale',{p_business:B.id,p_customer:$('cu').value||null,p_kind:kind,p_warehouse:sec(),p_paid:given,p_items:cart.map(l=>({product_id:l.id,qty:l.q,price:l.pr}))});
  if(error)return toast(error.message);
  const {data:s}=await sb.from('sales').select('invoice_no,created_at').eq('id',id).single();
  if(heldId){await sb.from('held_sales').delete().eq('id',heldId);heldId=null}
