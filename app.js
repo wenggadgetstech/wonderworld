@@ -21,7 +21,7 @@ async function boot(){
  const live=s&&!s.suspended&&(new Date(s.trial_ends)>new Date()||(s.paid_until&&new Date(s.paid_until)>new Date()));
  if(!live){$('nav').innerHTML='';$('main').innerHTML=`<h1>Your free trial has ended</h1><div class="card"><p>Monthly UGX 35,000 · Annual UGX 360,000. Quote business code <b>${U(B.code)}</b> to Katic Media to activate.</p></div>`;return}
  await wp;$('nav').innerHTML='<i id="pill"></i>'+TABS.filter(([k])=>allowed(k)).map(([k,l])=>`<a data-k="${k}">${l}</a>`).join('');
- $('nav').onclick=e=>{const k=e.target.dataset.k;if(k=='pos')location.href='pos.html';else if(k)go(k)};$('nav').onpointerover=$('nav').ontouchstart=e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)prefetch(k)};const al=TABS.filter(([k])=>allowed(k)&&k!='pos');go(al.some(t=>t[0]==tab)?tab:al[0][0])}
+ $('nav').onclick=e=>{const k=e.target.dataset.k;if(k)go(k)};$('nav').onpointerover=$('nav').ontouchstart=e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)prefetch(k)};const al=TABS.filter(([k])=>allowed(k)&&k!='pos');const hs=location.hash.slice(1),okk=k=>TABS.some(t=>t[0]==k)&&allowed(k);go(okk(hs)?hs:al.some(t=>t[0]==tab)?tab:al[0][0]);if(allowed('pos'))setTimeout(()=>{const f=$('posf');if(!f.dataset.l){f.src='pos.html?embed=1';f.dataset.l=1}},1800)}
 $('out').onclick=async()=>{await sb.auth.signOut();location.href='index.html'};
 
 
@@ -245,6 +245,8 @@ function movePill(){const p=$('pill'),a=$('nav').querySelector('a.on');if(p&&a){
 function animateNumbers(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;document.querySelectorAll('[data-n]').forEach(el=>{const to=+el.dataset.n;if(!isFinite(to))return;const t0=performance.now();const step=t=>{const p=Math.min(1,(t-t0)/700);el.textContent=M(to*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)})}
 function show(html,anim){const m=$('main');m.innerHTML=html;m.dataset.k=tab;m.querySelectorAll('.card').forEach((c,i)=>c.style.setProperty('--i',Math.min(i,8)));if(anim){m.classList.remove('view');void m.offsetWidth;m.classList.add('view');animateNumbers()}}
 window.go=async k=>{const id=++GEN,same=$('main').dataset.k===k;tab=k;[...$('nav').children].forEach(a=>a.classList.toggle('on',a.dataset.k==k));movePill();
+ try{history.replaceState(null,'','#'+k)}catch(e){}
+ const pf=$('posf'),mn=$('main');if(k=='pos'){barEnd();if(!pf.dataset.l){pf.src='pos.html?embed=1';pf.dataset.l=1}else if(pf.contentWindow)pf.contentWindow.postMessage('refresh',location.origin);pf.hidden=false;mn.hidden=true;return}pf.hidden=true;mn.hidden=false;
  const cached=VC[k];if(!same)show(cached||skel(),true);barStart();
  let html,ok=true;try{html=await V[k]()}catch(e){ok=false;html=`<h1>Something went wrong</h1><div class="card"><p class="k">${U(e.message)}</p><button class="gold" onclick="go('${k}')">Try again</button></div>`}
  if(id!==GEN)return;barEnd();if(ok)VC[k]=html;if(html===cached)return;if(cached&&!same&&typing())return;show(html,!cached&&!same)};

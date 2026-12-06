@@ -50,3 +50,6 @@ nav a{position:relative;z-index:1;transition:color .25s}nav a.on{background:none
 .tile{transition:transform .18s,border-color .2s,box-shadow .2s}.tile:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(0,0,0,.1)}.tile:active{transform:scale(.96)}
 .login{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
+/* POS embedded in the main app */
+#posf{display:block;width:100%;height:calc(100vh - 48px);border:0;background:transparent}#posf[hidden]{display:none}
+.cartcard{position:sticky;top:60px}body.embed header{display:none}body.embed .cartcard{top:12px}body.embed main{padding-top:18px}
