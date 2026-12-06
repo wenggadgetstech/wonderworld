@@ -9,9 +9,9 @@ const sec=()=>$('sc').value,stock=p=>{const q=Number((p.stock_levels.find(s=>s.w
 
 async function boot(){
  const {data:{session}}=await sb.auth.getSession();if(!session)return location.href='index.html';
- const {data:m}=await sb.from('members').select('business:businesses(*)').limit(1);if(!m||!m.length)return location.href='app.html';
+ const {data:m}=await sb.from('members').select('business:businesses(*,subscriptions(*))').limit(1);if(!m||!m.length)return location.href='app.html';
  B=m[0].business;document.documentElement.dataset.grad=B.settings.grad||'gold';$('lg').textContent='● POS · '+B.name;
- const {data:s}=await sb.from('subscriptions').select('*').eq('business_id',B.id).single(),now=new Date();
+ const s=Array.isArray(B.subscriptions)?B.subscriptions[0]:B.subscriptions,now=new Date();
  if(!s||s.suspended||!(new Date(s.trial_ends)>now||(s.paid_until&&new Date(s.paid_until)>now)))return location.href='app.html';
  await reload();$('q').oninput=tiles;$('sc').onchange=tiles;$('kr').onclick=()=>setKind('retail');$('kw').onclick=()=>setKind('wholesale');
  $('hold').onclick=hold;$('pay').onclick=pay;$('out').onclick=async()=>{await sb.auth.signOut();location.href='index.html'};const md=B.settings.mode||'both';if(md!='both')document.querySelector('.seg').style.display='none';setKind(md=='wholesale'?'wholesale':'retail')}

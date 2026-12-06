@@ -11,19 +11,19 @@ const tbl=(h,r)=>r.length?`<div class="wrap"><table><tr>${h.map(x=>`<th class="$
 
 async function boot(){
  const {data:{session}}=await sb.auth.getSession();if(!session)return location.href='index.html';window._me=session.user.id;
- let {data:m}=await sb.from('members').select('role,name,business:businesses(*)').limit(1);
+ const wp=loadW();let {data:m}=await sb.from('members').select('role,name,business:businesses(*,subscriptions(*))').limit(1);
  if(!m||!m.length){const {data:adm}=await sb.rpc('is_admin');if(adm===true)return location.href='admin.html';const p=JSON.parse(localStorage.getItem('pending')||'null');
   if(!p){$('nav').innerHTML='';$('main').innerHTML=`<h1>Set up your business</h1><div class="card"><p class="k">No business is linked to this account yet. Create one to start your 30-day free trial. Staff: ask your owner to add your email under Settings, then reload this page.</p><div class="row"><label>Business name<input id="nb"></label><label>Your name<input id="no"></label><button class="gold" onclick="createBiz()">Create business</button></div></div>`;return}
   const {error}=await sb.rpc('register_business',{p_name:p.biz,p_owner:p.name});if(error)return toast(error.message);
   localStorage.removeItem('pending');return boot()}
  B=m[0].business;ROLE=m[0].role;document.documentElement.dataset.grad=B.settings.grad||'gold';$('lg').textContent='● '+B.name;
- const {data:s}=await sb.from('subscriptions').select('*').eq('business_id',B.id).single();
+ const s=Array.isArray(B.subscriptions)?B.subscriptions[0]:B.subscriptions;
  const live=s&&!s.suspended&&(new Date(s.trial_ends)>new Date()||(s.paid_until&&new Date(s.paid_until)>new Date()));
  if(!live){$('nav').innerHTML='';$('main').innerHTML=`<h1>Your free trial has ended</h1><div class="card"><p>Monthly UGX 35,000 · Annual UGX 360,000. Quote business code <b>${U(B.code)}</b> to Katic Media to activate.</p></div>`;return}
- await loadW();$('nav').innerHTML=TABS.filter(([k])=>allowed(k)).map(([k,l])=>`<a data-k="${k}">${l}</a>`).join('');
- $('nav').onclick=e=>{const k=e.target.dataset.k;if(k=='pos')location.href='pos.html';else if(k)go(k)};const al=TABS.filter(([k])=>allowed(k)&&k!='pos');go(al.some(t=>t[0]==tab)?tab:al[0][0])}
+ await wp;$('nav').innerHTML='<i id="pill"></i>'+TABS.filter(([k])=>allowed(k)).map(([k,l])=>`<a data-k="${k}">${l}</a>`).join('');
+ $('nav').onclick=e=>{const k=e.target.dataset.k;if(k=='pos')location.href='pos.html';else if(k)go(k)};$('nav').onpointerover=$('nav').ontouchstart=e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)prefetch(k)};const al=TABS.filter(([k])=>allowed(k)&&k!='pos');go(al.some(t=>t[0]==tab)?tab:al[0][0])}
 $('out').onclick=async()=>{await sb.auth.signOut();location.href='index.html'};
-window.go=async k=>{tab=k;[...$('nav').children].forEach(a=>a.classList.toggle('on',a.dataset.k==k));$('main').innerHTML=await V[k]()};
+
 
 const V={};
 V.products=async()=>{const {data}=await sb.from('products').select('*,stock_levels(warehouse_id,qty)').order('name');P=data||[];
@@ -70,7 +70,7 @@ let R='';window._loads=[];
 const gridS='display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:18px';
 const stat=(k,val,c)=>`<div class="card" style="margin:0"><div class="k">${k}</div><h2 style="margin:2px 0 0;${c?'color:'+c:''}">${val}</h2></div>`;
 
-V.overview=async()=>{
+V.overviewOld=async()=>{
  const q=t=>sb.from(t).select('*'),d=r=>r.data||[];
  const [s,st,cp,ex,sp,sup,cu,sf,pr,cmp]=await Promise.all([q('sales'),sb.from('settlements').select('*').eq('status','Confirmed'),q('customer_payments'),q('expenses'),q('salary_payments'),q('supplier_payments'),q('customers'),q('staff'),sb.from('products').select('*,stock_levels(qty)'),q('commission_payments')]);
  const td=today(),mo=td.slice(0,7),dy=x=>String(x.created_at).slice(0,10);
@@ -88,7 +88,7 @@ let FF=new Date(Date.now()-29*864e5).toISOString().slice(0,10),FT=today();
 const SF={};
 SF.stats=async()=>{
  const r=(t,sel='*')=>sb.from(t).select(sel).gte('created_at',FF).lte('created_at',FT+'T23:59:59'),d=x=>x.data||[];
- const [a,b,c,st,si]=await Promise.all([sb.from('staff').select('*').eq('role','Salesperson').order('name'),sb.from('dispatch_notes').select('staff_id,items:dispatch_note_items(qty)').eq('status','Open'),sb.from('products').select('id,name,unit').order('name'),r('settlements').eq('status','Confirmed'),r('settlement_items','*,product:products(name,unit)')]);
+ const [a,b,c,st,si]=await Promise.all([sb.from('staff').select('*').eq('role','Salesperson').order('name'),sb.from('dispatch_notes').select('staff_id,items:dispatch_note_items(qty)').eq('status','Open'),Promise.resolve(0),r('settlements').eq('status','Confirmed'),r('settlement_items','*,product:products(name,unit)')]);
  const reps=d(a),loads=d(b);if(!reps.find(x=>x.id==R))R=reps[0]?.id||'';
  const out=id=>sum(loads.filter(l=>l.staff_id==id),n=>sum(n.items,i=>i.qty)),sel=id=>reps.map(x=>`<option value="${x.id}" ${x.id==id?'selected':''}>${U(x.name)}</option>`).join('');
  const rows=reps.map(p=>{const z=d(st).filter(x=>x.staff_id==p.id),sold=sum(z,x=>x.sold_value),dys=new Set(z.map(x=>String(x.created_at).slice(0,10))).size;return{p,sold,cash:sum(z,x=>x.cash),short:sum(z,x=>x.shortage),dys,avg:dys?sold/dys:0,comm:sum(d(si).filter(x=>x.staff_id==p.id),x=>x.commission)}});
@@ -99,8 +99,8 @@ SF.stats=async()=>{
  return`${reps.length?'':'<div class="card"><p>Add your salespeople under <b>Finance → Staff</b> (role: Salesperson), then come back.</p></div>'}
  <div class="card"><div class="row"><label>From<input id="ff" type="date" value="${FF}"></label><label>To<input id="ft" type="date" value="${FT}"></label><button class="gold" onclick="setSF(document.getElementById('ff').value,document.getElementById('ft').value)">Run</button><button onclick="setSF(ago(6),today())" style="padding:8px 14px">7 days</button><button onclick="setSF(ago(29),today())" style="padding:8px 14px">30 days</button></div></div>
  <div style="${gridS}">${sm('Sales force sales',M(tot('sold')))}${sm('Cash handed in',M(tot('cash')))}${sm('Shortages in period',M(tot('short')),tot('short')>0?'#d70015':'')}${sm('Commission earned',M(tot('comm')))}${sm('Commission owed now',M(sum(reps,x=>x.commission_balance)))}${sm('Shortages carried',M(sum(reps,x=>x.shortage)),sum(reps,x=>x.shortage)>0?'#d70015':'')}</div>
- <div style="${gridS.replace('200px','300px')}"><div class="card" style="margin:0"><h2>Leaderboard</h2>${rows.length?rows.slice().sort((x,y)=>y.sold-x.sold).map(x=>`<div style="display:flex;align-items:center;gap:10px;margin:7px 0;font-size:13px"><span style="width:90px;color:var(--mu)">${U(x.p.name)}</span><i style="display:block;height:10px;border-radius:5px;background:var(--grad);width:${x.sold/mx*50}%"></i><span>${M(x.sold)}</span></div>`).join(''):'<p class="k">No salespeople yet.</p>'}</div>
- <div class="card" style="margin:0"><h2>Sales force sales, last 14 days</h2><div style="display:flex;align-items:flex-end;gap:5px;height:120px">${days.map(([l,x])=>`<div style="flex:1;text-align:center;font-size:9px;color:var(--mu);display:flex;flex-direction:column;justify-content:flex-end;height:100%"><i style="display:block;background:var(--grad);border-radius:5px 5px 0 0;margin-bottom:3px;height:${Math.max(2,x/dm*90)}px"></i>${l.slice(3)}</div>`).join('')}</div></div></div>
+ <div style="${gridS.replace('200px','300px')}"><div class="card" style="margin:0"><h2>Leaderboard</h2>${rows.length?rows.slice().sort((x,y)=>y.sold-x.sold).map(x=>`<div style="display:flex;align-items:center;gap:10px;margin:7px 0;font-size:13px"><span style="width:90px;color:var(--mu)">${U(x.p.name)}</span><i class="gh" style="--i:${rows.indexOf(x)};display:block;height:10px;border-radius:5px;background:var(--grad);width:${x.sold/mx*50}%"></i><span>${M(x.sold)}</span></div>`).join(''):'<p class="k">No salespeople yet.</p>'}</div>
+ <div class="card" style="margin:0"><h2>Sales force sales, last 14 days</h2><div style="display:flex;align-items:flex-end;gap:5px;height:120px">${days.map(([l,x])=>`<div style="flex:1;text-align:center;font-size:9px;color:var(--mu);display:flex;flex-direction:column;justify-content:flex-end;height:100%"><i class="gv" style="display:block;background:var(--grad);border-radius:5px 5px 0 0;margin-bottom:3px;height:${Math.max(2,x/dm*90)}px"></i>${l.slice(3)}</div>`).join('')}</div></div></div>
  <div class="card" style="margin-top:18px"><h2>Salesperson statistics</h2>${tbl(['Name','#Sold','#Cash in','#Shortage (period)','#Days worked','#Avg per day','#Commission earned','#Commission owed','#Shortage carried','#Units out','Pay commission'],rows.map(x=>`<tr><td>${U(x.p.name)}</td><td class="n">${M(x.sold)}</td><td class="n">${M(x.cash)}</td><td class="n">${M(x.short)}</td><td class="n">${x.dys}</td><td class="n">${M(x.avg)}</td><td class="n">${M(x.comm)}</td><td class="n"><b>${M(x.p.commission_balance)}</b></td><td class="n" style="${x.p.shortage>0?'color:#d70015':''}">${M(x.p.shortage)}</td><td class="n">${out(x.p.id)}</td><td style="white-space:nowrap"><input id="cm_${x.p.id}" type="number" value="${x.p.commission_balance>0?Math.round(x.p.commission_balance):''}" style="width:100px"> <button onclick="payComm('${x.p.id}')" style="padding:5px 12px">Pay</button></td></tr>`))}<p class="k">Commission is set per product under Products → Edit product.</p></div>
  <div class="card"><h2>Product sales for one salesperson</h2><div class="row"><label>Salesperson<select onchange="setRep(this.value)">${sel(R)}</select></label></div>${tbl(['Product','#Quantity sold','#Value','#Commission'],Object.entries(pb).sort((x,y)=>y[1][1]-x[1][1]).map(([n,o])=>`<tr><td>${U(n)}</td><td class="n">${o[0]}</td><td class="n">${M(o[1])}</td><td class="n">${M(o[2])}</td></tr>`))}</div>
 `};
@@ -115,7 +115,7 @@ const noteVal=(notes,t)=>notes.filter(n=>n.id==t.id||n.parent_id==t.id).reduce((
 
 SF.dispatch=async()=>{
  const [a,c,n]=await Promise.all([sb.from('staff').select('*').eq('role','Salesperson').order('name'),sb.from('products').select('id,name,unit,price').order('name'),sb.from('dispatch_notes').select('*,staff(name),items:dispatch_note_items(qty,price,product:products(name,unit))').order('created_at',{ascending:false}).limit(60)]);
- const reps=a.data||[],prods=c.data||[],notes=n.data||[];if(!reps.find(x=>x.id==R))R=reps[0]?.id||'';
+ const reps=a.data||[],prods=c.data||[],notes=n.data||[];Pd=prods;if(!reps.find(x=>x.id==R))R=reps[0]?.id||'';
  const openAll=notes.filter(x=>x.kind=='dispatch'&&x.status=='Open'),openR=openAll.filter(x=>x.staff_id==R);if(D_OPEN&&!openR.find(x=>x.id==D_OPEN))D_OPEN='';
  return`<div class="card" style="margin-top:14px"><h2>Issue stock</h2><div class="row"><label>Salesperson<select onchange="setRep(this.value)">${repOpts(reps,R)}</select></label>
  <label>Issue as<select id="dpar" onchange="D_OPEN=this.value">${'<option value="">New dispatch note</option>'+openR.map(x=>`<option value="${x.id}" ${x.id==D_OPEN?'selected':''}>Refill for ${x.note_no} (${dsp(x.created_at)})</option>`).join('')}</select></label><label>Warehouse<select id="dsec">${secOpts()}</select></label></div>
@@ -125,7 +125,7 @@ SF.dispatch=async()=>{
  <div class="card"><h2>All notes</h2>${tbl(['No.','Type','Date','Salesperson','#Value','Status',''],notes.map(x=>`<tr><td>${x.note_no}</td><td>${x.kind}</td><td>${dsp(x.created_at)}</td><td>${U(x.staff?.name||'')}</td><td class="n">${M(sum(x.items,i=>i.qty*i.price))}</td><td>${x.status}</td><td style="white-space:nowrap"><button onclick="showDN('${x.id}')" style="padding:5px 12px">Print</button>${x.status=='Open'?` <button onclick="cancelDN('${x.id}')" style="padding:5px 12px">Cancel</button>`:''}</td></tr>`))}</div>`};
 window.setRep=id=>{R=id;go('salespeople')};
 window.addDL=()=>{const p=Pd.find(x=>x.id==v('dp')),q=num('dq');if(!p||q<=0)return toast('Pick a product and quantity');dcart.push({id:p.id,name:p.name,q,pr:p.price});go('salespeople')};
-let Pd=[];const _sd=SF.dispatch;SF.dispatch=async()=>{const h=await _sd();const r=await sb.from('products').select('id,name,unit,price');Pd=r.data||[];return h};
+let Pd=[];
 window.issueDN=async()=>{if(!dcart.length)return toast('Add at least one line');const {data,error}=await sb.rpc('create_dispatch',{p_business:B.id,p_staff:R,p_warehouse:v('dsec'),p_items:dcart.map(l=>({product_id:l.id,qty:l.q})),p_parent:D_OPEN||null});if(error)return toast(error.message);dcart.length=0;D_OPEN='';toast('Note issued');await go('salespeople');showDN(data)};
 window.showDN=async id=>{const {data:x}=await sb.from('dispatch_notes').select('*,staff(name)').eq('id',id).single(),{data:it}=await sb.from('dispatch_note_items').select('qty,price,product:products(name,unit)').eq('note_id',id);let par='';if(x.parent_id){const {data:p}=await sb.from('dispatch_notes').select('note_no').eq('id',x.parent_id).single();par=p?`<p>Refill for dispatch <b>${p.note_no}</b></p>`:''}
  paper(head(x.kind=='refill'?'REFILL NOTE':'DISPATCH NOTE',x.note_no,dsp(x.created_at))+`<p><b>Salesperson:</b> ${U(x.staff?.name||'')}</p>${par}`+tbl(['Item','Unit','#Qty','#Price','#Value'],(it||[]).map(l=>`<tr><td>${U(l.product.name)}</td><td>${l.product.unit}</td><td class="n">${l.qty}</td><td class="n">${M(l.price)}</td><td class="n">${M(l.qty*l.price)}</td></tr>`))+`<p style="text-align:right;font-size:18px"><b>Total value ${M(sum(it||[],l=>l.qty*l.price))}</b></p><div style="display:flex;justify-content:space-between;margin-top:46px;font-size:13px"><span>Issued by: ____________________</span><span>Received by (salesperson): ____________________</span></div>`)};
@@ -236,5 +236,28 @@ window.showPO=async id=>{const [r,i]=await Promise.all([sb.from('purchase_orders
 let W=[];async function loadW(){const {data}=await sb.from('warehouses').select('*').order('created_at');W=data||[]}
 window.addWarehouse=async()=>{if(!v('wn').trim())return toast('Enter a warehouse name');const {error}=await sb.from('warehouses').insert({business_id:B.id,name:v('wn').trim(),location:v('wl')});if(error)return toast(error.message);await loadW();go('settings')};
 window.toggleWarehouse=async(id,a)=>{const {error}=await sb.from('warehouses').update({active:a}).eq('id',id);if(error)return toast(error.message);await loadW();go('settings')};
+const VC={},PF={},PREF=['overview','products','customers','finance','reports'];let GEN=0;
+const skel=()=>'<div class="skel" style="width:240px;height:42px;margin-bottom:22px"></div>'+'<div class="skel" style="height:110px;margin-bottom:16px"></div>'.repeat(3);
+const typing=()=>/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||'');
+function barStart(){const b=$('bar');if(!b)return;b.style.transition='none';b.style.width='0';b.style.opacity='1';requestAnimationFrame(()=>{b.style.transition='width 8s cubic-bezier(.1,.8,.2,1)';b.style.width='85%'})}
+function barEnd(){const b=$('bar');if(!b)return;b.style.transition='width .2s,opacity .35s .15s';b.style.width='100%';b.style.opacity='0'}
+function movePill(){const p=$('pill'),a=$('nav').querySelector('a.on');if(p&&a){p.style.width=a.offsetWidth+'px';p.style.transform=`translateX(${a.offsetLeft}px)`;p.style.opacity='1'}}
+function animateNumbers(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;document.querySelectorAll('[data-n]').forEach(el=>{const to=+el.dataset.n;if(!isFinite(to))return;const t0=performance.now();const step=t=>{const p=Math.min(1,(t-t0)/700);el.textContent=M(to*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)})}
+function show(html,anim){const m=$('main');m.innerHTML=html;m.dataset.k=tab;m.querySelectorAll('.card').forEach((c,i)=>c.style.setProperty('--i',Math.min(i,8)));if(anim){m.classList.remove('view');void m.offsetWidth;m.classList.add('view');animateNumbers()}}
+window.go=async k=>{const id=++GEN,same=$('main').dataset.k===k;tab=k;[...$('nav').children].forEach(a=>a.classList.toggle('on',a.dataset.k==k));movePill();
+ const cached=VC[k];if(!same)show(cached||skel(),true);barStart();
+ let html,ok=true;try{html=await V[k]()}catch(e){ok=false;html=`<h1>Something went wrong</h1><div class="card"><p class="k">${U(e.message)}</p><button class="gold" onclick="go('${k}')">Try again</button></div>`}
+ if(id!==GEN)return;barEnd();if(ok)VC[k]=html;if(html===cached)return;if(cached&&!same&&typing())return;show(html,!cached&&!same)};
+function prefetch(k){if(!PREF.includes(k)||VC[k]||PF[k])return;PF[k]=1;V[k]().then(h=>{VC[k]=VC[k]||h}).catch(()=>{}).finally(()=>PF[k]=0)}
+const statN=(k,n,c)=>`<div class="card" style="margin:0"><div class="k">${k}</div><h2 data-n="${n}" style="margin:2px 0 0;${c?'color:'+c:''}">${M(n)}</h2></div>`;
+V.overview=async()=>{
+ const {data:o,error}=await sb.rpc('overview_stats',{p_business:B.id,p_tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'Africa/Kampala'});
+ if(error||!o)return V.overviewOld();
+ const days=o.days||[],mx=Math.max(1,...days.map(x=>x.v)),by=o.by_rep||[],bm=Math.max(1,...by.map(x=>x.v)),low=o.low||[];
+ return`<h1>Overview</h1>${W.some(w=>w.active)?'':'<div class="card"><p><b>Welcome.</b> Start by adding a warehouse under <b>Settings → Warehouses</b>, then add your products.</p></div>'}
+ <div style="${gridS}">${statN('Sales today',o.sales_today)}${statN('Sales this month',o.sales_month)}${statN('Cash position',o.cash)}${statN('Owed by customers',o.owed)}${statN('Salesperson shortages',o.shortages,o.shortages>0?'#d70015':'')}${statN('Stock value (cost)',o.stock_value)}${statN('Expenses this month',o.expenses_month)}</div>
+ <div style="${gridS.replace('200px','300px')}"><div class="card" style="margin:0"><h2>Last 7 days</h2><div style="display:flex;align-items:flex-end;gap:10px;height:120px">${days.map((x,i)=>`<div style="flex:1;text-align:center;font-size:11px;color:var(--mu);display:flex;flex-direction:column;justify-content:flex-end;height:100%"><i class="gv" style="--i:${i};display:block;background:var(--grad);border-radius:6px 6px 0 0;margin-bottom:4px;height:${Math.max(2,x.v/mx*90)}px"></i>${x.d}</div>`).join('')}</div></div>
+ <div class="card" style="margin:0"><h2>Sales by salesperson</h2>${by.length?by.map((x,i)=>`<div style="display:flex;align-items:center;gap:10px;margin:7px 0;font-size:13px"><span style="width:90px;color:var(--mu)">${U(x.name)}</span><i class="gh" style="--i:${i};display:block;height:10px;border-radius:5px;background:var(--grad);width:${x.v/bm*55}%"></i><span>${M(x.v)}</span></div>`).join(''):'<p class="k">Appears after the first confirmed balance.</p>'}</div></div>
+ ${low.length?`<div class="card" style="margin-top:18px"><h2>Low stock</h2>${tbl(['Product','#In stock','#Reorder level'],low.map(p=>`<tr><td>${U(p.name)}</td><td class="n" style="color:#d70015">${p.q} ${p.unit}</td><td class="n">${p.level}</td></tr>`))}</div>`:''}`};
 window.createBiz=async()=>{const b=$('nb').value.trim(),o=$('no').value.trim();if(!b||!o)return toast('Enter both names');const {error}=await sb.rpc('register_business',{p_name:b,p_owner:o});if(error)return toast(error.message);boot()};
-boot();
+boot().catch(e=>{$('main').innerHTML='<h1>Could not load</h1><div class="card"><p>'+U(e.message)+'</p><button class="gold" onclick="location.reload()">Retry</button></div>'});

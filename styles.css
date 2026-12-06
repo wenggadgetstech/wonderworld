@@ -23,3 +23,30 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{color:var(--mu);font
 .tile:hover{border-color:var(--g1)}.tile b{display:block;margin-bottom:4px}.tile span{color:var(--mu);font-size:12px}
 .seg{display:flex;background:var(--bg);border-radius:980px;padding:3px;margin-bottom:10px}.seg button{flex:1;background:none;color:var(--mu);padding:7px}.seg button.on{background:var(--grad);color:#000;font-weight:600}
 @media print{header,main,#toast,.noprint{display:none!important}#doc{position:static;padding:0;background:#fff}.paper{padding:0}}
+/* ---- Motion and polish ---- */
+@view-transition{navigation:auto}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes popIn{from{opacity:0;transform:scale(.96) translateY(8px)}to{opacity:1;transform:none}}
+@keyframes growY{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes growX{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes shimmer{0%{background-position:-400px 0}100%{background-position:400px 0}}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}
+body{animation:fadeIn .4s ease both}
+main.view h1{animation:rise .45s cubic-bezier(.2,.8,.2,1) both}
+main.view .card{animation:rise .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*55ms + 60ms)}
+.card{transition:box-shadow .25s}.card:hover{box-shadow:0 8px 28px rgba(0,0,0,.08)}
+button{transition:transform .15s,filter .2s}button:hover{filter:brightness(1.08)}button:active{transform:scale(.96)}
+input,select{transition:border-color .2s,box-shadow .2s}input:focus,select:focus{outline:none;border-color:var(--g1);box-shadow:0 0 0 3px color-mix(in srgb,var(--g1) 30%,transparent)}
+tr{transition:background .15s}tr:hover td{background:color-mix(in srgb,var(--g1) 8%,transparent)}
+nav{position:relative}#pill{position:absolute;top:0;bottom:0;left:0;width:0;border-radius:980px;background:var(--grad);opacity:0;transition:transform .4s cubic-bezier(.2,.8,.2,1),width .4s cubic-bezier(.2,.8,.2,1),opacity .3s;pointer-events:none}
+nav a{position:relative;z-index:1;transition:color .25s}nav a.on{background:none;color:#000}
+.skel{border-radius:16px;background:linear-gradient(90deg,var(--card) 25%,color-mix(in srgb,var(--g1) 14%,var(--card)) 50%,var(--card) 75%);background-size:800px 100%;animation:shimmer 1.3s infinite linear}
+#bar{position:fixed;top:0;left:0;height:3px;background:var(--grad);z-index:50;width:0;opacity:0}
+#toast{animation:toastIn .3s cubic-bezier(.2,.8,.2,1)}
+#doc{animation:fadeIn .25s ease}.paper{animation:popIn .35s cubic-bezier(.2,.8,.2,1)}
+.gv{transform-origin:bottom;animation:growY .8s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*50ms)}
+.gh{transform-origin:left;animation:growX .8s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*80ms)}
+.tile{transition:transform .18s,border-color .2s,box-shadow .2s}.tile:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(0,0,0,.1)}.tile:active{transform:scale(.96)}
+.login{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
