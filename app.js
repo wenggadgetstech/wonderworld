@@ -85,6 +85,7 @@ V.overview=async()=>{
  ${low.length?`<div class="card" style="margin-top:18px"><h2>Low stock</h2>${tbl(['Product','#In stock','#Reorder level'],low.map(p=>`<tr><td>${U(p.name)}</td><td class="n" style="color:#d70015">${tot(p)} ${p.unit}</td><td class="n">${p.reorder_level}</td></tr>`))}</div>`:''}`};
 
 let FF=new Date(Date.now()-29*864e5).toISOString().slice(0,10),FT=today();
+const SF={};
 SF.stats=async()=>{
  const r=(t,sel='*')=>sb.from(t).select(sel).gte('created_at',FF).lte('created_at',FT+'T23:59:59'),d=x=>x.data||[];
  const [a,b,c,st,si]=await Promise.all([sb.from('staff').select('*').eq('role','Salesperson').order('name'),sb.from('dispatch_notes').select('staff_id,items:dispatch_note_items(qty)').eq('status','Open'),sb.from('products').select('id,name,unit').order('name'),r('settlements').eq('status','Confirmed'),r('settlement_items','*,product:products(name,unit)')]);
@@ -105,7 +106,7 @@ SF.stats=async()=>{
 `};
 window.setSF=(a,b)=>{if(a&&b){FF=a;FT=b}go('salespeople')};
 window.payComm=async id=>{const a=num('cm_'+id);const {error}=await sb.rpc('pay_commission',{p_business:B.id,p_staff:id,p_amount:a});if(error)return toast(error.message);toast('Commission paid');go('salespeople')};
-let SFV='stats',BT='',D_OPEN='',dcart=[];const SF={};
+let SFV='stats',BT='',D_OPEN='',dcart=[];
 const segSF=()=>`<div class="seg" style="max-width:440px">${[['stats','Statistics'],['dispatch','Dispatch'],['balance','Balance']].map(([k,l])=>`<button class="${SFV==k?'on':''}" onclick="setSFV('${k}')">${l}</button>`).join('')}</div>`;
 window.setSFV=k=>{SFV=k;go('salespeople')};
 V.salespeople=async()=>`<h1>Sales Force</h1>`+segSF()+await SF[SFV]();
