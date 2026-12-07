@@ -41,7 +41,7 @@ async function pay(){if(!cart.length)return toast('Cart is empty');const t=tot()
  if(heldId){await sb.from('held_sales').delete().eq('id',heldId);heldId=null}
  receipt(s,cart,t,given);cart=[];$('pd').value='';$('hl').value='';await reload();renderCart()}
 function receipt(s,items,t,given){const rt=kind=='retail';
- $('doc').innerHTML=`<div class="paper rcpt"><div style="text-align:center"><b style="font-size:17px">${U(B.name)}</b><br>${U((B.profile||{}).phone||'')}<br>${new Date(s.created_at).toLocaleString()}<br>${s.invoice_no}</div><hr>
+ $('doc').innerHTML=`<div class="paper rcpt"><div style="text-align:center">${(B.profile||{}).logo_url?`<img src="${U(B.profile.logo_url)}" alt="" style="max-height:50px;max-width:200px;object-fit:contain;display:block;margin:0 auto 6px">`:''}<b style="font-size:17px">${U(B.name)}</b><br>${U((B.profile||{}).phone||'')}<br>${new Date(s.created_at).toLocaleString()}<br>${s.invoice_no}</div><hr>
  ${items.map(l=>`<div style="display:flex;justify-content:space-between"><span>${U(l.name)} ×${l.q}</span><span>${M(l.q*l.pr)}</span></div>`).join('')}<hr>
  <div style="display:flex;justify-content:space-between"><b>Total</b><b>${M(t)}</b></div><div style="display:flex;justify-content:space-between"><span>Paid</span><span>${M(Math.min(given,t))}</span></div>
  ${given>t?`<div style="display:flex;justify-content:space-between"><span>Change</span><span>${M(given-t)}</span></div>`:''}${given<t?`<div style="display:flex;justify-content:space-between"><span>On account</span><span>${M(t-given)}</span></div>`:''}
