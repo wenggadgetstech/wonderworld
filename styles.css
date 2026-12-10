@@ -53,3 +53,4 @@ nav a{position:relative;z-index:1;transition:color .25s}nav a.on{background:none
 /* POS embedded in the main app */
 #posf{display:block;width:100%;height:calc(100vh - 48px);border:0;background:transparent}#posf[hidden]{display:none}
 .cartcard{position:sticky;top:60px}body.embed header{display:none}body.embed .cartcard{top:12px}body.embed main{padding-top:18px}
+.tot td{border-top:2px solid var(--ln);background:color-mix(in srgb,var(--g1) 8%,transparent)}
