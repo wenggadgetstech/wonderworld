@@ -14,7 +14,7 @@ const tbl=(h0,r)=>{if(!r.length)return'<p class="k">Nothing here yet.</p>';const
 
 async function boot(){
  const {data:{session}}=await sb.auth.getSession();if(!session)return location.href='index.html';window._me=session.user.id;
- const wp=loadW();let {data:m}=await sb.from('members').select('role,name,business:businesses(*,subscriptions(*))').limit(1);
+ const wp=loadW(),pp=loadPerms();let {data:m}=await sb.from('members').select('role,name,business:businesses(*,subscriptions(*))').limit(1);
  if(!m||!m.length){const {data:adm}=await sb.rpc('is_admin');if(adm===true)return location.href='admin.html';const p=JSON.parse(localStorage.getItem('pending')||'null');
   if(!p){$('nav').innerHTML='';$('main').innerHTML=`<h1>Set up your business</h1><div class="card"><p class="k">No business is linked to this account yet. Create one to start your 30-day free trial. Staff: ask your owner to add your email under Settings, then reload this page.</p><div class="row"><label>Business name<input id="nb"></label><label>Your name<input id="no"></label><button class="gold" onclick="createBiz()">Create business</button></div></div>`;return}
   const {error}=await sb.rpc('register_business',{p_name:p.biz,p_owner:p.name});if(error)return toast(error.message);
@@ -23,7 +23,7 @@ async function boot(){
  const s=Array.isArray(B.subscriptions)?B.subscriptions[0]:B.subscriptions;
  const live=s&&!s.suspended&&(new Date(s.trial_ends)>new Date()||(s.paid_until&&new Date(s.paid_until)>new Date()));
  if(!live){$('nav').innerHTML='';$('main').innerHTML=`<h1>Your free trial has ended</h1><div class="card"><p>Monthly UGX 35,000 · Annual UGX 360,000. Quote business code <b>${U(B.code)}</b> to Katic Media to activate.</p></div>`;return}
- await wp;$('nav').innerHTML='<i id="pill"></i>'+TABS.filter(([k])=>allowed(k)).map(([k,l])=>`<a data-k="${k}">${l}</a>`).join('');
+ await wp;await pp;computePerm();$('nav').innerHTML='<i id="pill"></i>'+TABS.filter(([k])=>allowed(k)).map(([k,l])=>`<a data-k="${k}">${l}</a>`).join('');
  $('nav').onclick=e=>{const k=e.target.dataset.k;if(k)go(k)};$('nav').onpointerover=$('nav').ontouchstart=e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)prefetch(k)};const al=TABS.filter(([k])=>allowed(k)&&k!='pos');const hs=location.hash.slice(1),okk=k=>TABS.some(t=>t[0]==k)&&allowed(k);go(okk(hs)?hs:al.some(t=>t[0]==tab)?tab:al[0][0]);if(allowed('pos'))setTimeout(()=>{const f=$('posf');if(!f.dataset.l){f.src='pos.html?embed=1';f.dataset.l=1}},1800)}
 $('out').onclick=async()=>{await sb.auth.signOut();location.href='index.html'};
 
@@ -143,9 +143,9 @@ SF.stats=async()=>{
 window.setSF=p=>{if(p=='7'){FF=ago(6);FT=today()}else if(p=='30'){FF=ago(29);FT=today()}else if(p=='m'){FF=today().slice(0,8)+'01';FT=today()}else{FF=$('ff').value||FF;FT=$('ft').value||FT;FR=$('fr').value}go('salespeople')};
 window.payComm=async id=>{const a=num('cm_'+id);const {error}=await sb.rpc('pay_commission',{p_business:B.id,p_staff:id,p_amount:a});if(error)return toast(error.message);toast('Commission paid');go('salespeople')};
 let SFV='orders',BT='',D_OPEN='',dcart=[];
-const segSF=()=>`<div class="seg" style="max-width:600px">${[['orders','Orders'],['dispatch','Dispatch'],['balance','Balance'],['stats','Statistics']].map(([k,l])=>`<button class="${SFV==k?'on':''}" onclick="setSFV('${k}')">${l}</button>`).join('')}</div>`;
+const segSF=()=>`<div class="seg" style="max-width:600px">${[['orders','Orders'],['dispatch','Dispatch'],['balance','Balance'],['stats','Statistics']].filter(([k])=>perm(SFKEY[k])).map(([k,l])=>`<button class="${SFV==k?'on':''}" onclick="setSFV('${k}')">${l}</button>`).join('')}</div>`;
 window.setSFV=k=>{SFV=k;go('salespeople')};
-V.salespeople=async()=>`<h1>Sales Force</h1>`+segSF()+await SF[SFV]();
+V.salespeople=async()=>{if(!perm(SFKEY[SFV])){const f=Object.keys(SFKEY).find(k=>perm(SFKEY[k]));if(f)SFV=f}return`<h1>Sales Force</h1>`+segSF()+await SF[SFV]()};
 const repOpts=(reps,id)=>reps.map(x=>`<option value="${x.id}" ${x.id==id?'selected':''}>${U(x.name)}</option>`).join('');
 const noteVal=(notes,t)=>notes.filter(n=>n.id==t.id||n.parent_id==t.id).reduce((a,n)=>a+sum(n.items,i=>i.qty*i.price),0),noteQty=(notes,t)=>notes.filter(n=>n.id==t.id||n.parent_id==t.id).reduce((a,n)=>a+sum(n.items,i=>i.qty),0);
 
@@ -253,7 +253,7 @@ window.delExp=async id=>{if(!confirm('Delete this expense? Petty cash paid expen
 
 const GR={gold:['#e0b84a','#a8741f','Gold'],ocean:['#2fa8e0','#0a4fc4','Ocean'],emerald:['#3fcf8e','#0e7a4f','Emerald']};
 const ACCESS={Manager:['overview','pos','sales','salespeople','customers','products','purchasing','expenses','finance','reports'],Accountant:['overview','customers','purchasing','expenses','finance','reports'],Cashier:['pos','sales','customers'],Storekeeper:['products','purchasing','salespeople']};
-const allowed=k=>k=='settings'?ROLE=='Owner':!ACCESS[ROLE]||ACCESS[ROLE].includes(k);
+const allowed=k=>k=='settings'?ROLE=='Owner':permAny(TAB_PERMS[k]||[],'v');
 let RF=new Date(Date.now()-29*864e5).toISOString().slice(0,10),RT=today();
 
 let RC='',RS='',RP='';
@@ -292,7 +292,7 @@ window.printReport=()=>paper(head('REPORT','',RF+' to '+RT)+$('rep').innerHTML);
 V.settings=async()=>{
  if(ROLE!='Owner')return'<h1>Settings</h1><p class="k">Only the business owner can change settings.</p>';
  const [m,s,lg]=await Promise.all([sb.from('members').select('user_id,name,role').order('name'),sb.from('subscriptions').select('*').eq('business_id',B.id).single(),sb.from('audit_log').select('*').order('created_at',{ascending:false}).limit(25)]);
- const pf=B.profile||{},st=B.settings||{},sub=s.data||{},f=(id,l,x)=>`<label>${l}<input id="${id}" value="${U(x||'')}"></label>`,roles=['Owner',...Object.keys(ACCESS)];
+ const pf=B.profile||{},st=B.settings||{},sub=s.data||{},f=(id,l,x)=>`<label>${l}<input id="${id}" value="${U(x||'')}"></label>`,roles=['Owner',...roleNames()];
  const live=sub.paid_until&&new Date(sub.paid_until)>new Date(),end=live?sub.paid_until:sub.trial_ends;
  return`<h1>Settings</h1><div class="card"><h2>Business profile</h2><p class="k">Printed on quotations, invoices and receipts.</p>
  <div class="row" style="align-items:center"><div style="width:96px;height:64px;border-radius:12px;border:1px dashed var(--ln);display:flex;align-items:center;justify-content:center;overflow:hidden">${pf.logo_url?`<img src="${U(pf.logo_url)}" alt="" style="max-width:100%;max-height:100%">`:'<span class="k">No logo</span>'}</div><label style="flex:2">Business logo (PNG, JPG or WebP)<input id="lgf" type="file" accept="image/png,image/jpeg,image/webp"></label><button class="gold" onclick="uploadLogo()">Upload logo</button>${pf.logo_url?'<button onclick="removeLogo()">Remove</button>':''}</div><div class="row">${f('st_n','Business name',B.name)}${f('st_a','Address',pf.addr)}${f('st_p','Phone',pf.phone)}${f('st_e','Email',pf.email)}</div>
@@ -300,9 +300,10 @@ V.settings=async()=>{
  <div class="row">${f('st_k','Bank / mobile money details',pf.bank)}${f('st_m','Terms printed on documents',pf.terms)}</div><button class="gold" onclick="saveProfile()">Save profile</button></div>
  <div class="card"><h2>Appearance</h2><div class="row">${Object.entries(GR).map(([k,g])=>`<div onclick="setGrad('${k}')" style="flex:1;min-width:140px;cursor:pointer;border-radius:16px;padding:46px 14px 12px;background:linear-gradient(135deg,${g[0]},${g[1]});color:#fff;font-weight:600;outline:${(st.grad||'gold')==k?'3px solid var(--tx)':'0'};outline-offset:2px">${g[2]}</div>`).join('')}</div></div>
  <div class="card"><h2>Warehouses</h2><p class="k">Set these up before adding stock. Every sale, dispatch and purchase takes stock from, or puts it into, one of them.</p>${tbl(['Warehouse','Location','Status',''],W.map(w=>`<tr><td>${U(w.name)}</td><td>${U(w.location||'')}</td><td>${w.active?'Active':'Inactive'}</td><td><button onclick="editWarehouse('${w.id}')" style="padding:5px 12px">Edit</button> <button onclick="toggleWarehouse('${w.id}',${!w.active})" style="padding:5px 12px">${w.active?'Deactivate':'Activate'}</button></td></tr>`))}<div class="row" style="margin-top:12px"><label>Name<input id="wn" placeholder="e.g. Main warehouse"></label><label>Location<input id="wl"></label><button class="gold" onclick="addWarehouse()">Add warehouse</button></div></div>
- <div class="card"><h2>Team and access</h2>${tbl(['Name','Role',''],(m.data||[]).map(x=>`<tr><td>${U(x.name||'')}${x.user_id==window._me?' <span class="k">(you)</span>':''}</td><td><select onchange="setMemberRole('${x.user_id}',this.value)">${roles.map(r=>`<option ${r==x.role?'selected':''}>${r}</option>`).join('')}</select></td><td>${x.user_id==window._me?'':`<button onclick="delMember('${x.user_id}')" style="padding:5px 12px">Remove</button>`}</td></tr>`))}
- <h2 style="margin-top:22px">Add a team member</h2><p class="k">They must first choose <b>Staff member? Create your login</b> on the sign-in page. Then enter their email here.</p><div class="row">${f('me','Their email','')}${f('mn','Their name','')}<label>Role<select id="mr">${roles.slice(1).map(r=>`<option>${r}</option>`).join('')}</select></label><button class="gold" onclick="addMember()">Add</button></div>
- <p class="k">Owner: everything. ${Object.entries(ACCESS).map(([r,a])=>`${r}: ${a.join(', ')}`).join('. ')}.</p></div>
+ ${permCard()}
+ <div class="card"><h2>Team and access</h2>${tbl(['Name','Role',''],(m.data||[]).map(x=>`<tr><td>${U(x.name||'')}${x.user_id==window._me?' <span class="k">(you)</span>':''}</td><td><select onchange="setMemberRole('${x.user_id}',this.value)">${roles.map(r=>`<option value="${U(r)}" ${r==x.role?'selected':''}>${U(RL(r))}</option>`).join('')}</select></td><td>${x.user_id==window._me?'':`<button onclick="delMember('${x.user_id}')" style="padding:5px 12px">Remove</button>`}</td></tr>`))}
+ <h2 style="margin-top:22px">Add a team member</h2><p class="k">They must first choose <b>Staff member? Create your login</b> on the sign-in page. Then enter their email here.</p><div class="row">${f('me','Their email','')}${f('mn','Their name','')}<label>Role<select id="mr">${roles.map(r=>`<option value="${U(r)}">${U(RL(r))}</option>`).join('')}</select></label><button class="gold" onclick="addMember()">Add</button></div>
+ <p class="k">The Executive Director has full access. What the other roles can see and do is set under Role permissions above.</p></div>
  <div class="card"><h2>Plan and billing</h2><p>${live?'Active on the '+sub.plan+' plan until '+String(end).slice(0,10):sub.suspended?'Account suspended':'Free trial until '+String(end).slice(0,10)}</p><p class="k">Monthly UGX 35,000 · Annual UGX 360,000. To pay, quote your business code <b>${U(B.code)}</b> to Katic Media.</p></div>
  <div class="card"><h2>Recent changes</h2>${tbl(['When','Who','Change','Detail'],(lg.data||[]).map(l=>`<tr><td>${dsp(l.created_at)}</td><td>${U(((m.data||[]).find(x=>x.user_id==l.created_by)||{}).name||'')}</td><td>${U(l.action)}</td><td>${U(l.detail||'')}</td></tr>`))}</div>`};
 window.saveProfile=async()=>{const g=i=>$(i).value.trim(),name=g('st_n')||B.name,profile={...(B.profile||{}),addr:g('st_a'),phone:g('st_p'),email:g('st_e'),tin:g('st_t'),bank:g('st_k'),terms:g('st_m')},settings={...B.settings,currency:(g('st_c')||'UGX').toUpperCase(),mode:v('st_mode')};
@@ -348,7 +349,7 @@ window.go=async k=>{const id=++GEN,same=$('main').dataset.k===k;tab=k;[...$('nav
  const pf=$('posf'),mn=$('main');if(k=='pos'){barEnd();if(!pf.dataset.l){pf.src='pos.html?embed=1';pf.dataset.l=1}else if(pf.contentWindow)pf.contentWindow.postMessage('refresh',location.origin);pf.hidden=false;mn.hidden=true;return}pf.hidden=true;mn.hidden=false;
  const cached=VC[k];if(!same)show(cached||skel(),true);barStart();
  let html,ok=true;try{html=await V[k]()}catch(e){ok=false;html=`<h1>Something went wrong</h1><div class="card"><p class="k">${U(e.message)}</p><button class="gold" onclick="go('${k}')">Try again</button></div>`}
- if(id!==GEN)return;barEnd();if(ok)VC[k]=html;if(html===cached)return;if(cached&&!same&&typing())return;show(html,!cached&&!same)};
+ if(id!==GEN)return;barEnd();if(ok){html=guard(k,html);VC[k]=html}if(html===cached)return;if(cached&&!same&&typing())return;show(html,!cached&&!same)};
 function prefetch(k){if(!PREF.includes(k)||VC[k]||PF[k])return;PF[k]=1;V[k]().then(h=>{VC[k]=VC[k]||h}).catch(()=>{}).finally(()=>PF[k]=0)}
 const statN=(k,n,c)=>`<div class="card" style="margin:0"><div class="k">${k}</div><h2 data-n="${n}" style="margin:2px 0 0;${c?'color:'+c:''}">${M(n)}</h2></div>`;
 V.overview=async()=>{
@@ -392,5 +393,82 @@ window.removeLogo=async()=>{if(!confirm('Remove your logo?'))return;const old=(B
  const {error}=await sb.from('businesses').update({profile}).eq('id',B.id);if(error)return toast(error.message);if(old)sb.storage.from('logos').remove([old]);B={...B,profile};setBrand();toast('Logo removed');go('settings')};
 
 window.setDOpen=v=>{D_OPEN=v};window.delDL=i=>{dcart.splice(i,1);go('salespeople')};window.balanceTrip=id=>{BT=id;SFV='balance';go('salespeople')};window.setBT=id=>{BT=id;go('salespeople')};
+const PG=[
+ ['Overview',[['overview.sales','Sales figures and charts','v'],['overview.money','Cash, balances, stock value, petty cash and commission','v']]],
+ ['POS',[['pos','Use the point of sale','u']]],
+ ['Sales',[['sales.quotes','Quotations','e'],['sales.invoices','Invoices','e']]],
+ ['Sales Force',[['sf.orders','Orders','e'],['sf.dispatch','Dispatch and refills','e'],['sf.balance','Balancing and confirmation','e'],['sf.stats','Statistics','v'],['sf.commission','Commission amounts and payouts','e']]],
+ ['Customers',[['customers.accounts','Customer accounts and statements','e'],['customers.payments','Receive payments','e'],['customers.balance','Credit limits and balance adjustments','e']]],
+ ['Stock',[['stock.view','See products and stock levels','v'],['stock.edit','Add and edit products','e'],['stock.prices','Prices, cost and commission rates','e'],['stock.adjust','Adjust stock levels','e']]],
+ ['Purchasing',[['buy.suppliers','Suppliers','e'],['buy.orders','Purchase orders and receiving','e'],['buy.payments','Supplier payments','e']]],
+ ['Expenses',[['exp.expenses','Expenses','e'],['exp.petty','Petty cash funds','e']]],
+ ['Finance',[['fin.payroll','Payroll, salaries and commission pay','e']]],
+ ['Reports',[['rep.sales','Sales reports','v'],['rep.profit','Profit, cost of goods and result','v'],['rep.salesforce','Sales force reports','v'],['rep.expenses','Expenses, payroll and commission paid','v'],['rep.payments','Payments received','v']]]];
+const CORE=['Operations Manager','Accountant','Sales Person'];
+const DEF_PERMS={
+ 'Operations Manager':{'overview.sales':'v','overview.money':'v','pos':'e','sales.quotes':'e','sales.invoices':'e','sf.orders':'e','sf.dispatch':'e','sf.balance':'e','sf.stats':'v','sf.commission':'v','customers.accounts':'e','customers.payments':'e','customers.balance':'v','stock.view':'v','stock.edit':'e','stock.prices':'v','stock.adjust':'e','buy.suppliers':'e','buy.orders':'e','buy.payments':'v','exp.expenses':'e','exp.petty':'v','rep.sales':'v','rep.salesforce':'v','rep.expenses':'v','rep.payments':'v'},
+ 'Accountant':{'overview.sales':'v','overview.money':'v','sales.quotes':'v','sales.invoices':'v','sf.stats':'v','sf.commission':'v','customers.accounts':'e','customers.payments':'e','customers.balance':'e','stock.view':'v','stock.prices':'v','buy.suppliers':'v','buy.orders':'v','buy.payments':'e','exp.expenses':'e','exp.petty':'e','fin.payroll':'e','rep.sales':'v','rep.profit':'v','rep.salesforce':'v','rep.expenses':'v','rep.payments':'v'},
+ 'Sales Person':{'overview.sales':'v','pos':'e','sales.quotes':'e','sales.invoices':'e','sf.orders':'e','customers.accounts':'v','stock.view':'v'}};
+const TAB_PERMS={overview:['overview.sales','overview.money'],pos:['pos'],sales:['sales.quotes','sales.invoices'],salespeople:['sf.orders','sf.dispatch','sf.balance','sf.stats','sf.commission'],customers:['customers.accounts'],products:['stock.view'],purchasing:['buy.suppliers','buy.orders','buy.payments'],expenses:['exp.expenses','exp.petty'],finance:['fin.payroll'],reports:['rep.sales','rep.profit','rep.salesforce','rep.expenses','rep.payments']};
+const SFKEY={orders:'sf.orders',dispatch:'sf.dispatch',balance:'sf.balance',stats:'sf.stats'};
+let PERM={},PERMROWS={};const RANK={n:0,v:1,e:2},RL=r=>r=='Owner'?'Executive Director':r;
+const perm=(k,l='v')=>ROLE=='Owner'||RANK[PERM[k]||'n']>=RANK[l],permAny=(ks,l)=>[].concat(ks).some(k=>perm(k,l));
+const roleP=r=>PERMROWS[r]||DEF_PERMS[r]||{},roleNames=()=>[...CORE,...Object.keys(PERMROWS).filter(r=>!CORE.includes(r)&&r!='Owner')];
+async function loadPerms(){const {data}=await sb.from('role_permissions').select('role,perms');PERMROWS=Object.fromEntries((data||[]).map(r=>[r.role,r.perms||{}]))}
+const computePerm=()=>{PERM=roleP(ROLE)};
+
+/* Hide what a role may not see or do. Runs on every screen before it is shown. */
+const FN={saveQuote:['sales.quotes','e'],cancelQuote:['sales.quotes','e'],issueInvoice:['sales.invoices','e'],convertQuote:['sales.invoices','e'],editDoc:a=>/'Q'/.test(a)?['sales.quotes','e']:['sales.invoices','e'],
+ addCust:['customers.accounts','e'],saveCustomer:['customers.accounts','e'],recPay:['customers.payments','e'],adjCust:['customers.balance','e'],invoiceFor:['sales.invoices','e'],
+ addProduct:['stock.edit','e'],editProduct:['stock.edit','e'],adjStock:['stock.adjust','e'],
+ addSupplier:['buy.suppliers','e'],editSupplier:['buy.suppliers','e'],paySup:['buy.payments','e'],addPL:['buy.orders','e'],savePO:['buy.orders','e'],receivePO:['buy.orders','e'],cancelPO:['buy.orders','e'],
+ issueFund:['exp.petty','e'],returnFund:['exp.petty','e'],addFund:['exp.petty','e'],editFund:['exp.petty','e'],addExp:['exp.expenses','e'],delExp:['exp.expenses','e'],
+ paySalary:['fin.payroll','e'],addStaff:['fin.payroll','e'],editStaff:['fin.payroll','e'],
+ saveOrder:['sf.orders','e'],addOL:['sf.orders','e'],delOL:['sf.orders','e'],editOrder:['sf.orders','e'],cancelEditO:['sf.orders','e'],cancelOrder:['sf.orders','e'],dispatchOrder:['sf.dispatch','e'],
+ addDL:['sf.dispatch','e'],delDL:['sf.dispatch','e'],issueDN:['sf.dispatch','e'],cancelDN:['sf.dispatch','e'],addRefill:['sf.dispatch','e'],balanceTrip:['sf.balance','v'],
+ settle:['sf.balance','e'],confirmBal:['sf.balance','e'],reopenBal:['sf.balance','e'],payComm:['sf.commission','e']};
+const CARDS=[
+ [/^(New quotation or invoice|Editing (QUO|INV))/,['sales.quotes','sales.invoices'],'e'],[/^Quotations$/,'sales.quotes','v'],[/^Invoices$/,'sales.invoices','v'],
+ [/^Add customer$/,'customers.accounts','e'],[/^Receive payment$/,'customers.payments','e'],[/^Adjust balance$/,'customers.balance','e'],[/^Customer details$/,'customers.accounts','e','all'],
+ [/^New product$/,'stock.edit','e'],[/^Edit product$/,'stock.edit','e'],[/^Adjust stock$/,'stock.adjust','v'],[/^Adjust stock$/,'stock.adjust','e','all'],
+ [/^(New product|Edit product)$/,'stock.prices','e','text:^(Wholesale|Retail|Cost|Commission)'],
+ [/^Suppliers$/,'buy.suppliers','v'],[/^Suppliers$/,'buy.suppliers','e','labels'],[/^New purchase order$/,'buy.orders','e'],[/^Purchase orders$/,'buy.orders','v'],[/^Recent supplier payments$/,'buy.payments','v'],
+ [/^Petty cash funds$/,'exp.petty','v'],[/^Petty cash funds$/,'exp.petty','e','all'],[/^Record expense$/,'exp.expenses','e'],[/^Expenses$/,'exp.expenses','v'],[/^By category$/,'exp.expenses','v'],[/^Ledger/,'exp.petty','v'],
+ [/^(Petty cash held|Paid from petty cash)$/,'exp.petty','v',null,'expenses'],[/^Expenses in range$/,'exp.expenses','v',null,'expenses'],
+ [/^Payroll$/,'fin.payroll','v'],[/^Payroll$/,'fin.payroll','e','all'],[/^Payroll history$/,'fin.payroll','v'],
+ [/^(New order|Editing ORD)/,'sf.orders','e'],[/^Open orders$/,'sf.orders','v'],[/^Order history$/,'sf.orders','v'],
+ [/^Issue stock$/,'sf.dispatch','e'],[/^Open dispatches/,'sf.dispatch','v'],[/^All notes/,'sf.dispatch','v'],
+ [/^Balance a dispatch$/,'sf.balance','e'],[/^Awaiting confirmation$/,'sf.balance','v'],[/^Confirmed balances/,'sf.balance','v'],
+ [/^(Salesperson statistics|Leaderboard|Sales force sales, last|Product sales in this range)/,'sf.stats','v'],
+ [/^(Sales force sales|Cash handed in|Shortages in period|Shortages carried)$/,'sf.stats','v',null,'salespeople'],[/^(Commission earned|Commission owed now)$/,'sf.commission','v',null,'salespeople'],
+ [/^(Sales today|Sales this month|Last 7 days|Sales by salesperson)$/,'overview.sales','v',null,'overview'],
+ [/^(Cash position|Owed by customers|Salesperson shortages|Stock value \(cost\)|Expenses this month|Petty cash held|Commission owed)$/,'overview.money','v',null,'overview'],[/^Low stock$/,'stock.view','v',null,'overview']];
+const COLS=[[['Wholesale','Retail','Commission'],'stock.prices','v',null,'products'],[['Commission earned','Commission owed','Pay commission'],'sf.commission','v',/^Salesperson statistics$/,'salespeople'],[['Commission'],'sf.commission','v',/^Product sales in this range$/,'salespeople']];
+const ROWS=[[/^Counter and invoice sales$/,'rep.sales'],[/^(Cost of those goods|Gross profit|Result before)/,'rep.profit'],[/^(Expenses|Salaries paid|Commission paid)$/,'rep.expenses'],[/^(Salesperson sales|Commission earned by|Salesperson shortages)/,'rep.salesforce']];
+const SECS=[[/^(Sales by day|Products sold)$/,'rep.sales'],[/^Salespeople$/,'rep.salesforce'],[/^Payments received by method$/,'rep.payments'],[/^Expenses by category$/,'rep.expenses']];
+function guard(k,html){
+ if(ROLE=='Owner'||typeof document==='undefined'||!document.createElement)return html;
+ const t=document.createElement('template');t.innerHTML=html;const R=t.content,no=(key,l)=>!permAny(key,l),title=c=>{const h=c&&c.querySelector('h2,.k');return h?h.textContent.trim():''};
+ R.querySelectorAll('[onclick]').forEach(el=>{const m=/^\s*([A-Za-z]+)\(([^)]*)/.exec(el.getAttribute('onclick')||'');if(!m)return;let r=FN[m[1]];if(typeof r=='function')r=r(m[2]);if(r&&no(r[0],r[1]))el.remove()});
+ R.querySelectorAll('.card').forEach(c=>{const tx=title(c);for(const [re,key,l,mode,tab] of CARDS){if(tab&&tab!=k)continue;if(!re.test(tx)||!no(key,l))continue;
+  if(!mode){c.remove();return}
+  if(mode.startsWith('text:')){const rx=new RegExp(mode.slice(5));c.querySelectorAll('label').forEach(x=>{if(rx.test(x.textContent.trim()))x.remove()})}
+  else{c.querySelectorAll(mode=='all'?'label,input,select':'label').forEach(x=>x.remove());[...c.querySelectorAll('h2')].slice(1).forEach(x=>x.remove())}}});
+ R.querySelectorAll('table').forEach(tb=>{const card=tb.closest('.card'),tx=title(card);for(const [names,key,l,cre,tab] of COLS){if(tab&&tab!=k)continue;if(cre&&!cre.test(tx))continue;if(!no(key,l))continue;
+  const hs=[...tb.rows[0].cells].map(c=>c.textContent.trim());names.forEach(n=>{const i=hs.indexOf(n);if(i>=0)[...tb.rows].forEach(r=>{if(r.cells[i])r.cells[i].remove()})})}});
+ if(k=='reports'){R.querySelectorAll('#rep table tr').forEach(r=>{const c=r.cells[0];if(!c)return;const tx=c.textContent.trim();for(const [re,key] of ROWS)if(re.test(tx)&&no(key,'v'))r.remove()});
+  R.querySelectorAll('#rep h2').forEach(h=>{const tx=h.textContent.trim();for(const [re,key] of SECS)if(re.test(tx)&&no(key,'v')){let n=h.nextElementSibling;while(n&&n.tagName!='H2'){const x=n.nextElementSibling;n.remove();n=x}h.remove();break}})}
+ return t.innerHTML}
+
+const permOpts=(mx,cur)=>[['n','No access']].concat(mx=='u'?[['e','Use']]:mx=='v'?[['v','View']]:[['v','View'],['e','Edit']]).map(([v,l])=>`<option value="${v}" ${(cur==v||(mx=='u'&&cur=='v'&&v=='e'))?'selected':''}>${l}</option>`).join('');
+function permCard(){const roles=roleNames();return`<div class="card"><h2>Role permissions</h2><p class="k">Choose what each role can see and do. The Executive Director always has full access. View lets people see a part; Edit also lets them add, change and delete in it. These rules decide what each role sees in the app.</p>
+ <div class="wrap"><table><tr><th>Permission</th>${roles.map(r=>`<th>${U(r)}${CORE.includes(r)?'':` <button onclick="delRoleP('${U(r)}')" style="padding:0 8px;background:#2c2c2e">×</button>`}</th>`).join('')}</tr>${PG.map(([m,items])=>`<tr><td colspan="${roles.length+1}" style="background:color-mix(in srgb,var(--g1) 10%,transparent)"><b>${m}</b></td></tr>`+items.map(([k,l,mx])=>`<tr><td>${l}</td>${roles.map(r=>`<td><select data-r="${U(r)}" data-k="${k}" style="min-width:100px">${permOpts(mx,roleP(r)[k]||'n')}</select></td>`).join('')}</tr>`).join('')).join('')}</table></div>
+ <div class="row" style="margin-top:12px"><button class="gold" onclick="savePerms()">Save permissions</button><button onclick="resetPerms()">Reset to defaults</button><label style="flex:0 1 220px"><input id="nrole" placeholder="New role name"></label><button onclick="addRoleP()">Add role</button></div></div>`}
+window.savePerms=async()=>{const out={};document.querySelectorAll('select[data-r]').forEach(s=>{(out[s.dataset.r]=out[s.dataset.r]||{});if(s.value!='n')out[s.dataset.r][s.dataset.k]=s.value});
+ const rows=Object.entries(out).map(([role,perms])=>({business_id:B.id,role,perms}));const {error}=await sb.from('role_permissions').upsert(rows,{onConflict:'business_id,role'});if(error)return toast(error.message);await loadPerms();computePerm();toast('Permissions saved');go('settings')};
+window.resetPerms=async()=>{if(!confirm('Reset the built-in roles to their default permissions?'))return;const {error}=await sb.from('role_permissions').delete().eq('business_id',B.id).in('role',CORE);if(error)return toast(error.message);await loadPerms();toast('Defaults restored');go('settings')};
+window.addRoleP=async()=>{const n=v('nrole').trim();if(!n||n=='Owner'||roleNames().includes(n))return toast('Enter a new role name');const {error}=await sb.from('role_permissions').insert({business_id:B.id,role:n,perms:{}});if(error)return toast(error.message);await loadPerms();go('settings')};
+window.delRoleP=async r=>{const {data}=await sb.from('members').select('user_id').eq('role',r).limit(1);if((data||[]).length)return toast('Move its people to another role first');if(!confirm('Delete the role '+r+'?'))return;const {error}=await sb.from('role_permissions').delete().eq('business_id',B.id).eq('role',r);if(error)return toast(error.message);await loadPerms();go('settings')};
+
 window.createBiz=async()=>{const b=$('nb').value.trim(),o=$('no').value.trim();if(!b||!o)return toast('Enter both names');const {error}=await sb.rpc('register_business',{p_name:b,p_owner:o});if(error)return toast(error.message);boot()};
 boot().catch(e=>{$('main').innerHTML='<h1>Could not load</h1><div class="card"><p>'+U(e.message)+'</p><button class="gold" onclick="location.reload()">Retry</button></div>'});
