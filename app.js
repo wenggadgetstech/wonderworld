@@ -12,20 +12,33 @@ const tbl=(h0,r)=>{if(!r.length)return'<p class="k">Nothing here yet.</p>';const
   foot='<tr class="tot">'+h.map((x,i)=>{if(!i)return'<td><b>Total</b></td>';if(!sm[i])return'<td></td>';let money=false;const t=cells.reduce((a,c)=>{const s=String(c[i]||'');if(s.includes(cur))money=true;const n=parseFloat(s.replace(/−/g,'-').replace(cur,'').replace(/[^0-9.\-]/g,''));return a+(isFinite(n)?n:0)},0);return`<td class="${x[0]=='#'?'n':''}"><b>${money?M(t):Math.round(t*100)/100}</b></td>`}).join('')+'</tr>'}
  return`<div class="wrap"><table><tr>${h.map(x=>`<th class="${x[0]=='#'?'n':''}">${x.replace('#','')}</th>`).join('')}</tr>${r.join('')}${foot}</table></div>`};
 
+const CTXK='ckw_ctx',VCK='ckw_vc_';
+const rdS=k=>{try{return JSON.parse(sessionStorage.getItem(k)||'null')}catch(e){return null}},wrS=(k,v)=>{try{sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let _vcT=0;const saveVC=()=>{clearTimeout(_vcT);_vcT=setTimeout(()=>{if(!B)return;const o={};for(const k in VC)if(VC[k].length<150000)o[k]=VC[k];wrS(VCK+B.id,o)},800)};
+const liveSub=()=>{const s=Array.isArray(B.subscriptions)?B.subscriptions[0]:B.subscriptions;return !!(s&&!s.suspended&&(new Date(s.trial_ends)>new Date()||(s.paid_until&&new Date(s.paid_until)>new Date())))};
+const ctxKey=f=>JSON.stringify([f.ROLE,(f.W||[]).map(w=>[w.id,w.name,w.active]),f.PR,f.B.name,f.B.settings,f.B.profile,f.B.subscriptions]);
+function warmPos(){const f=$('posf');if(f&&!f.dataset.l&&allowed('pos')){f.src='pos.html?embed=1';f.dataset.l=1}}
+function startUI(){
+ computePerm();document.documentElement.dataset.grad=(B.settings||{}).grad||'gold';setBrand();
+ if(!liveSub()){$('nav').innerHTML='';$('main').innerHTML=`<h1>Your free trial has ended</h1><div class="card"><p>Monthly UGX 35,000 · Annual UGX 360,000. Quote business code <b>${U(B.code)}</b> to Katic Media to activate.</p></div>`;return}
+ $('nav').innerHTML='<i id="pill"></i>'+TABS.filter(([k])=>allowed(k)).map(([k,l])=>`<a data-k="${k}">${l}</a>`).join('');
+ $('nav').onclick=e=>{const k=e.target.dataset.k;if(k)go(k)};$('nav').onpointerover=$('nav').ontouchstart=e=>{const k=e.target.dataset&&e.target.dataset.k;if(k=='pos')warmPos();else if(k)prefetch(k)};
+ const al=TABS.filter(([k])=>allowed(k)&&k!='pos'),hs=location.hash.slice(1),okk=k=>TABS.some(t=>t[0]==k)&&allowed(k);go(okk(hs)?hs:al.some(t=>t[0]==tab)?tab:al[0][0]);
+ setTimeout(()=>(window.requestIdleCallback||(f=>f()))(warmPos),5000)}
+async function fetchCtx(){const wp=loadW(),pp=loadPerms();const {data:m}=await sb.from('members').select('role,name,business:businesses(*,subscriptions(*))').limit(1);if(!m||!m.length)return null;await wp;await pp;return{B:m[0].business,ROLE:m[0].role,W,PR:PERMROWS}}
 async function boot(){
  const {data:{session}}=await sb.auth.getSession();if(!session)return location.href='index.html';window._me=session.user.id;
- const wp=loadW(),pp=loadPerms();let {data:m}=await sb.from('members').select('role,name,business:businesses(*,subscriptions(*))').limit(1);
- if(!m||!m.length){const {data:adm}=await sb.rpc('is_admin');if(adm===true)return location.href='admin.html';const p=JSON.parse(localStorage.getItem('pending')||'null');
+ const c=rdS(CTXK);
+ if(c&&c.uid===session.user.id&&c.B){
+  B=c.B;ROLE=c.ROLE;W=c.W||[];PERMROWS=c.PR||{};Object.assign(VC,rdS(VCK+B.id)||{});startUI();
+  fetchCtx().then(f=>{if(!f)return location.reload();wrS(CTXK,{uid:session.user.id,...f});if(ctxKey(f)!==ctxKey(c)){B=f.B;ROLE=f.ROLE;W=f.W;PERMROWS=f.PR;for(const k in VC)delete VC[k];startUI()}}).catch(()=>{});return}
+ const f=await fetchCtx();
+ if(!f){const {data:adm}=await sb.rpc('is_admin');if(adm===true)return location.href='admin.html';const p=JSON.parse(localStorage.getItem('pending')||'null');
   if(!p){$('nav').innerHTML='';$('main').innerHTML=`<h1>Set up your business</h1><div class="card"><p class="k">No business is linked to this account yet. Create one to start your 30-day free trial. Staff: ask your owner to add your email under Settings, then reload this page.</p><div class="row"><label>Business name<input id="nb"></label><label>Your name<input id="no"></label><button class="gold" onclick="createBiz()">Create business</button></div></div>`;return}
   const {error}=await sb.rpc('register_business',{p_name:p.biz,p_owner:p.name});if(error)return toast(error.message);
   localStorage.removeItem('pending');return boot()}
- B=m[0].business;ROLE=m[0].role;document.documentElement.dataset.grad=B.settings.grad||'gold';setBrand();
- const s=Array.isArray(B.subscriptions)?B.subscriptions[0]:B.subscriptions;
- const live=s&&!s.suspended&&(new Date(s.trial_ends)>new Date()||(s.paid_until&&new Date(s.paid_until)>new Date()));
- if(!live){$('nav').innerHTML='';$('main').innerHTML=`<h1>Your free trial has ended</h1><div class="card"><p>Monthly UGX 35,000 · Annual UGX 360,000. Quote business code <b>${U(B.code)}</b> to Katic Media to activate.</p></div>`;return}
- await wp;await pp;computePerm();$('nav').innerHTML='<i id="pill"></i>'+TABS.filter(([k])=>allowed(k)).map(([k,l])=>`<a data-k="${k}">${l}</a>`).join('');
- $('nav').onclick=e=>{const k=e.target.dataset.k;if(k)go(k)};$('nav').onpointerover=$('nav').ontouchstart=e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)prefetch(k)};const al=TABS.filter(([k])=>allowed(k)&&k!='pos');const hs=location.hash.slice(1),okk=k=>TABS.some(t=>t[0]==k)&&allowed(k);go(okk(hs)?hs:al.some(t=>t[0]==tab)?tab:al[0][0]);if(allowed('pos'))setTimeout(()=>{const f=$('posf');if(!f.dataset.l){f.src='pos.html?embed=1';f.dataset.l=1}},1800)}
-$('out').onclick=async()=>{await sb.auth.signOut();location.href='index.html'};
+ B=f.B;ROLE=f.ROLE;W=f.W;PERMROWS=f.PR;wrS(CTXK,{uid:session.user.id,...f});startUI()}
+$('out').onclick=async()=>{try{sessionStorage.clear()}catch(e){}await sb.auth.signOut();location.href='index.html'};
 
 
 const V={};
@@ -48,7 +61,7 @@ async function ledger(cid){
  (p.data||[]).forEach(x=>ev.push({t:x.created_at,n:'Payment received ('+METH[x.method||'cash']+')'+(x.reference?' · '+x.reference:''),dr:0,cr:Number(x.amount)}));
  (ad.data||[]).forEach(x=>ev.push({t:x.created_at,n:x.reason||'Adjustment',dr:x.amount>0?Number(x.amount):0,cr:x.amount<0?-Number(x.amount):0}));
  ev.sort((a,b)=>String(a.t).localeCompare(String(b.t))||(a.o||0)-(b.o||0));
- return{c:c.data||{},ev,open:Number((c.data||{}).balance||0)-ev.reduce((a,e)=>a+e.dr-e.cr,0)}}
+ return{c:c.data||{},inv:(s.data||[]),ev,open:Number((c.data||{}).balance||0)-ev.reduce((a,e)=>a+e.dr-e.cr,0)}}
 V.customers=async()=>{
  if(CUST)return V.account(CUST);
  const {data}=await sb.from('customers').select('*').order('name');C=data||[];
@@ -71,7 +84,7 @@ window.showStatement=async(id,from='',to='')=>{
  const L=await ledger(id),c=L.c;to=to||today();let open=L.open;const inR=[];
  L.ev.forEach(e=>{const d=String(e.t).slice(0,10);if(from&&d<from)open+=e.dr-e.cr;else if(d<=to)inR.push(e)});
  let run=open;const rows=[`<tr><td></td><td>Opening balance</td><td></td><td></td><td class="n">${M(open)}</td></tr>`,...inR.map(e=>{run+=e.dr-e.cr;return`<tr><td>${dsp(e.t)}</td><td>${U(e.n)}</td><td class="n">${e.dr?M(e.dr):''}</td><td class="n">${e.cr?M(e.cr):''}</td><td class="n">${M(run)}</td></tr>`})];
- const {data:inv}=await sb.from('sales').select('total,created_at').eq('customer_id',id).order('created_at',{ascending:false});let rem=Math.max(0,c.balance||0);const ag=[0,0,0];
+ const inv=L.inv.slice().reverse();let rem=Math.max(0,c.balance||0);const ag=[0,0,0];
  (inv||[]).forEach(x=>{if(rem<=0)return;const a=Math.min(rem,x.total),age=(Date.now()-new Date(x.created_at))/864e5;ag[age<=30?0:age<=60?1:2]+=a;rem-=a});ag[2]+=rem;
  paper(`<div class="noprint row"><label>From<input id="sf1" type="date" value="${from}"></label><label>To<input id="st1" type="date" value="${to}"></label><button class="gold" onclick="showStatement('${id}',document.getElementById('sf1').value,document.getElementById('st1').value)">Update</button></div>`+head('STATEMENT','',today())+`<p><b>Customer:</b> ${U(c.name)} ${U(c.phone||'')}<br><b>Period:</b> ${from||'start'} to ${to}</p>`+tbl(['Date','Description','#Charges','#Payments','#Balance'],rows)+`<p style="text-align:right;font-size:18px"><b>Amount due now ${M(c.balance||0)}</b></p><p style="font-size:13px">Ageing: 0–30 days ${M(ag[0])} · 31–60 days ${M(ag[1])} · 61+ days ${M(ag[2])}${c.credit_limit>0?' · Credit limit '+M(c.credit_limit):''}</p><p style="font-size:12px;color:#6e6e73;white-space:pre-line">${U((B.profile||{}).bank||'')}</p>`)};
 window.issueInvoice=async()=>{if(!cart.length)return toast('Add at least one line');if(!v('qw'))return toast('Set up a warehouse in Settings first');const cu=v('qc')||null,t=cart.reduce((x,l)=>x+l.q*l.pr,0),paid=v('qpaid')===''?(cu?0:t):num('qpaid');
@@ -152,7 +165,7 @@ const noteVal=(notes,t)=>notes.filter(n=>n.id==t.id||n.parent_id==t.id).reduce((
 SF.orders=async()=>{
  const sel='*,staff(name),items:sales_order_items(qty,product_id,product:products(name,unit,price))';
  let qo=sb.from('sales_orders').select(sel).eq('status','Open').order('created_at');if(FR)qo=qo.eq('staff_id',FR);
- const [a,p,o,h]=await Promise.all([repsQ(),sb.from('products').select('id,name,unit,price').order('name'),qo,rg('sales_orders',sel).order('created_at',{ascending:false}).limit(100)]);
+ const [a,p,o,h]=await Promise.all([repsQ(),sb.from('products').select('id,name,unit,price').order('name'),qo,rg('sales_orders',sel).order('created_at',{ascending:false}).limit(60)]);
  const reps=window._reps=dd(a);Pd=dd(p);window._oo=dd(o);if(!OR||!reps.find(x=>x.id==OR))OR=FR||(reps[0]||{}).id||'';
  const units=x=>sum(x.items,i=>i.qty),hist=dd(h);
  return sfBar()+`<div class="card" style="margin-top:14px"><h2>${EDITO?'Editing '+EDITO.no:'New order'}</h2><p class="k">An order is what a salesperson asks to take out. It stays editable until it is dispatched.</p><div class="row"><label>Salesperson<select id="osr">${repOpts(reps,OR)}</select></label><label style="flex:2">Note<input id="onote" value="${U(ONOTE)}" placeholder="e.g. route, or a special request"></label></div>
@@ -174,7 +187,7 @@ window.dispatchOrder=id=>{const x=window._oo.find(o=>o.id==id);dcart.length=0;x.
 SF.dispatch=async()=>{
  const sel='*,staff(name),items:dispatch_note_items(qty,price,product:products(name,unit))';
  let qo=sb.from('dispatch_notes').select(sel).eq('status','Open').order('created_at');if(FR)qo=qo.eq('staff_id',FR);
- const [a,c,o,h]=await Promise.all([repsQ(),sb.from('products').select('id,name,unit,price').order('name'),qo,rg('dispatch_notes',sel).order('created_at',{ascending:false}).limit(100)]);
+ const [a,c,o,h]=await Promise.all([repsQ(),sb.from('products').select('id,name,unit,price').order('name'),qo,rg('dispatch_notes',sel).order('created_at',{ascending:false}).limit(60)]);
  const reps=window._reps=dd(a),prods=dd(c),opn=dd(o),hist=dd(h);Pd=prods;if(!R||!reps.find(x=>x.id==R))R=FR||(reps[0]||{}).id||'';
  const trips=opn.filter(x=>x.kind=='dispatch'),openR=trips.filter(x=>x.staff_id==R);if(D_OPEN&&!openR.find(x=>x.id==D_OPEN))D_OPEN='';
  return sfBar()+`<div class="card" style="margin-top:14px"><h2>Issue stock</h2>${D_ORDER?'<p class="k" style="color:var(--g2)">Dispatching an order. The lines came from it and you can still change them.</p>':''}<div class="row"><label>Salesperson<select onchange="setRep(this.value)">${repOpts(reps,R)}</select></label>
@@ -193,7 +206,7 @@ window.showDN=async id=>{const {data:x}=await sb.from('dispatch_notes').select('
 SF.balance=async()=>{
  let qo=sb.from('dispatch_notes').select('*,staff(name),items:dispatch_note_items(product_id,qty,price,product:products(name,unit,commission_type,commission_value))').eq('status','Open').order('created_at');if(FR)qo=qo.eq('staff_id',FR);
  let qp=sb.from('settlements').select('*,staff(name),trip:dispatch_notes(note_no)').eq('status','Pending').order('created_at',{ascending:false});if(FR)qp=qp.eq('staff_id',FR);
- const [a,n,pe,dn]=await Promise.all([repsQ(),qo,qp,rg('settlements','*,staff(name),trip:dispatch_notes(note_no)').eq('status','Confirmed').order('created_at',{ascending:false}).limit(100)]);
+ const [a,n,pe,dn]=await Promise.all([repsQ(),qo,qp,rg('settlements','*,staff(name),trip:dispatch_notes(note_no)').eq('status','Confirmed').order('created_at',{ascending:false}).limit(60)]);
  window._reps=dd(a);const notes=dd(n),trips=notes.filter(x=>x.kind=='dispatch'),pend=dd(pe),done=dd(dn);if(!trips.find(x=>x.id==BT))BT=(trips[0]||{}).id||'';
  const m={};notes.filter(x=>x.id==BT||x.parent_id==BT).forEach(x=>x.items.forEach(i=>{const o=m[i.product_id]=m[i.product_id]||{id:i.product_id,name:i.product.name,unit:i.product.unit,q:0,v:0,ct:i.product.commission_type,cv:i.product.commission_value||0};o.q+=Number(i.qty);o.v+=i.qty*i.price}));
  window._bl=Object.values(m);
@@ -336,7 +349,7 @@ window.showPO=async id=>{const [r,i]=await Promise.all([sb.from('purchase_orders
 let W=[];async function loadW(){const {data}=await sb.from('warehouses').select('*').order('created_at');W=data||[]}
 window.addWarehouse=async()=>{if(!v('wn').trim())return toast('Enter a warehouse name');const {error}=await sb.from('warehouses').insert({business_id:B.id,name:v('wn').trim(),location:v('wl')});if(error)return toast(error.message);await loadW();go('settings')};
 window.toggleWarehouse=async(id,a)=>{const {error}=await sb.from('warehouses').update({active:a}).eq('id',id);if(error)return toast(error.message);await loadW();go('settings')};
-const VC={},PF={},PREF=['overview','products','customers','finance','reports'];let GEN=0;
+const VC={},PF={},PREF=['overview','products','customers'];let GEN=0;
 const skel=()=>'<div class="skel" style="width:240px;height:42px;margin-bottom:22px"></div>'+'<div class="skel" style="height:110px;margin-bottom:16px"></div>'.repeat(3);
 const typing=()=>/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||'');
 function barStart(){const b=$('bar');if(!b)return;b.style.transition='none';b.style.width='0';b.style.opacity='1';requestAnimationFrame(()=>{b.style.transition='width 8s cubic-bezier(.1,.8,.2,1)';b.style.width='85%'})}
@@ -349,7 +362,7 @@ window.go=async k=>{const id=++GEN,same=$('main').dataset.k===k;tab=k;[...$('nav
  const pf=$('posf'),mn=$('main');if(k=='pos'){barEnd();if(!pf.dataset.l){pf.src='pos.html?embed=1';pf.dataset.l=1}else if(pf.contentWindow)pf.contentWindow.postMessage('refresh',location.origin);pf.hidden=false;mn.hidden=true;return}pf.hidden=true;mn.hidden=false;
  const cached=VC[k];if(!same)show(cached||skel(),true);barStart();
  let html,ok=true;try{html=await V[k]()}catch(e){ok=false;html=`<h1>Something went wrong</h1><div class="card"><p class="k">${U(e.message)}</p><button class="gold" onclick="go('${k}')">Try again</button></div>`}
- if(id!==GEN)return;barEnd();if(ok){html=guard(k,html);VC[k]=html}if(html===cached)return;if(cached&&!same&&typing())return;show(html,!cached&&!same)};
+ if(id!==GEN)return;barEnd();if(ok){html=guard(k,html);VC[k]=html;saveVC()}if(html===cached)return;if(cached&&!same&&typing())return;show(html,!cached&&!same)};
 function prefetch(k){if(!PREF.includes(k)||VC[k]||PF[k])return;PF[k]=1;V[k]().then(h=>{VC[k]=VC[k]||h}).catch(()=>{}).finally(()=>PF[k]=0)}
 const statN=(k,n,c)=>`<div class="card" style="margin:0"><div class="k">${k}</div><h2 data-n="${n}" style="margin:2px 0 0;${c?'color:'+c:''}">${M(n)}</h2></div>`;
 V.overview=async()=>{
@@ -381,16 +394,17 @@ window.saveEdit=async()=>{if(!cart.length)return toast('Add at least one line');
  else e=(await sb.rpc('edit_invoice',{p_business:B.id,p_sale:EDIT.id,p_customer:QC||null,p_kind:QK,p_warehouse:QW,p_paid:QP===''?(QC?0:t):parseFloat(QP)||0,p_items:items,p_method:QM})).error;
  if(e)return toast(e.message);EDIT=null;cart.length=0;QC='';QP='';toast('Changes saved');go('sales')};
 
-function setBrand(){const l=(B.profile||{}).logo_url;$('lg').innerHTML=(l?`<img src="${U(l)}" alt="" style="height:24px;width:auto;vertical-align:middle;margin-right:8px;border-radius:4px">`:'● ')+U(B.name)}
+function setBrand(){const l=(B.profile||{}).logo_small_url||(B.profile||{}).logo_url;$('lg').innerHTML=(l?`<img src="${U(l)}" alt="" style="height:24px;width:auto;vertical-align:middle;margin-right:8px;border-radius:4px">`:'● ')+U(B.name)}
 async function resizeImg(file,max=600){const bmp=await createImageBitmap(file),s=Math.min(1,max/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(bmp.width*s));c.height=Math.max(1,Math.round(bmp.height*s));c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/png'))}
 window.uploadLogo=async()=>{const f=$('lgf').files[0];if(!f)return toast('Choose an image first');if(!/^image\/(png|jpe?g|webp)$/.test(f.type))return toast('Use a PNG, JPG or WebP image');if(f.size>8e6)return toast('That image is over 8 MB');
  toast('Uploading…');let blob;try{blob=await resizeImg(f)}catch(e){return toast('Could not read that image')}
  const path=`${B.id}/logo-${Date.now()}.png`,st=sb.storage.from('logos'),{error}=await st.upload(path,blob,{contentType:'image/png',cacheControl:'31536000'});if(error)return toast(error.message);
- const url=st.getPublicUrl(path).data.publicUrl,old=(B.profile||{}).logo_path,profile={...(B.profile||{}),logo_url:url,logo_path:path};
+ const sp=`${B.id}/logo-${Date.now()}-s.png`,sblob=await resizeImg(f,120),{error:es}=await st.upload(sp,sblob,{contentType:'image/png',cacheControl:'31536000'});
+ const url=st.getPublicUrl(path).data.publicUrl,old=[(B.profile||{}).logo_path,(B.profile||{}).logo_small_path].filter(Boolean),profile={...(B.profile||{}),logo_url:url,logo_path:path,logo_small_url:es?null:st.getPublicUrl(sp).data.publicUrl,logo_small_path:es?null:sp};
  const {error:e2}=await sb.from('businesses').update({profile}).eq('id',B.id);if(e2)return toast(e2.message);
- if(old)st.remove([old]);B={...B,profile};setBrand();toast('Logo saved');go('settings')};
-window.removeLogo=async()=>{if(!confirm('Remove your logo?'))return;const old=(B.profile||{}).logo_path,profile={...(B.profile||{})};delete profile.logo_url;delete profile.logo_path;
- const {error}=await sb.from('businesses').update({profile}).eq('id',B.id);if(error)return toast(error.message);if(old)sb.storage.from('logos').remove([old]);B={...B,profile};setBrand();toast('Logo removed');go('settings')};
+ if(old.length)st.remove(old);B={...B,profile};setBrand();toast('Logo saved');go('settings')};
+window.removeLogo=async()=>{if(!confirm('Remove your logo?'))return;const old=[(B.profile||{}).logo_path,(B.profile||{}).logo_small_path].filter(Boolean),profile={...(B.profile||{})};['logo_url','logo_path','logo_small_url','logo_small_path'].forEach(k=>delete profile[k]);
+ const {error}=await sb.from('businesses').update({profile}).eq('id',B.id);if(error)return toast(error.message);if(old.length)sb.storage.from('logos').remove(old);B={...B,profile};setBrand();toast('Logo removed');go('settings')};
 
 window.setDOpen=v=>{D_OPEN=v};window.delDL=i=>{dcart.splice(i,1);go('salespeople')};window.balanceTrip=id=>{BT=id;SFV='balance';go('salespeople')};window.setBT=id=>{BT=id;go('salespeople')};
 const PG=[
