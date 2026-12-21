@@ -271,7 +271,7 @@ window.delExp=async id=>{if(!confirm('Delete this expense? Petty cash paid expen
 
 const GR={gold:['#e0b84a','#a8741f','Gold'],ocean:['#2fa8e0','#0a4fc4','Ocean'],emerald:['#3fcf8e','#0e7a4f','Emerald']};
 const ACCESS={Manager:['overview','pos','sales','salespeople','customers','products','purchasing','expenses','finance','reports'],Accountant:['overview','customers','purchasing','expenses','finance','reports'],Cashier:['pos','sales','customers'],Storekeeper:['products','purchasing','salespeople']};
-const allowed=k=>k=='settings'?ROLE=='Owner':permAny(TAB_PERMS[k]||[],'v');
+const allowed=k=>k=='settings'?isAdmin():permAny(TAB_PERMS[k]||[],'v');
 let RF=new Date(Date.now()-29*864e5).toISOString().slice(0,10),RT=today();
 
 let RC='',RS='',RP='';
@@ -308,7 +308,7 @@ window.clearRep=()=>{RC='';RS='';RP='';go('reports')};
 window.printReport=()=>paper(head('REPORT','',RF+' to '+RT)+$('rep').innerHTML);
 
 V.settings=async()=>{
- if(ROLE!='Owner')return'<h1>Settings</h1><p class="k">Only the business owner can change settings.</p>';
+ if(!isAdmin())return'<h1>Settings</h1><p class="k">Only administrators can change settings.</p>';
  const [m,s,lg]=await Promise.all([sb.from('members').select('user_id,name,role').order('name'),sb.from('subscriptions').select('*').eq('business_id',B.id).single(),sb.from('audit_log').select('*').order('created_at',{ascending:false}).limit(25)]);
  const pf=B.profile||{},st=B.settings||{},sub=s.data||{},f=(id,l,x)=>`<label>${l}<input id="${id}" value="${U(x||'')}"></label>`,roles=['Owner',...roleNames()];
  const live=sub.paid_until&&new Date(sub.paid_until)>new Date(),end=live?sub.paid_until:sub.trial_ends;
@@ -319,8 +319,8 @@ V.settings=async()=>{
  <div class="card"><h2>Appearance</h2><div class="row">${Object.entries(GR).map(([k,g])=>`<div onclick="setGrad('${k}')" style="flex:1;min-width:140px;cursor:pointer;border-radius:16px;padding:46px 14px 12px;background:linear-gradient(135deg,${g[0]},${g[1]});color:#fff;font-weight:600;outline:${(st.grad||'gold')==k?'3px solid var(--tx)':'0'};outline-offset:2px">${g[2]}</div>`).join('')}</div></div>
  <div class="card"><h2>Warehouses</h2><p class="k">Set these up before adding stock. Every sale, dispatch and purchase takes stock from, or puts it into, one of them.</p>${tbl(['Warehouse','Location','Status',''],W.map(w=>`<tr><td>${U(w.name)}</td><td>${U(w.location||'')}</td><td>${w.active?'Active':'Inactive'}</td><td><button onclick="editWarehouse('${w.id}')" style="padding:5px 12px">Edit</button> <button onclick="toggleWarehouse('${w.id}',${!w.active})" style="padding:5px 12px">${w.active?'Deactivate':'Activate'}</button></td></tr>`))}<div class="row" style="margin-top:12px"><label>Name<input id="wn" placeholder="e.g. Main warehouse"></label><label>Location<input id="wl"></label><button class="gold" onclick="addWarehouse()">Add warehouse</button></div></div>
  ${permCard()}
- <div class="card"><h2>Team and access</h2>${tbl(['Name','Role',''],(m.data||[]).map(x=>`<tr><td>${U(x.name||'')}${x.user_id==window._me?' <span class="k">(you)</span>':''}</td><td><select onchange="setMemberRole('${x.user_id}',this.value)">${roles.map(r=>`<option value="${U(r)}" ${r==x.role?'selected':''}>${U(RL(r))}</option>`).join('')}</select></td><td>${x.user_id==window._me?'':`<button onclick="delMember('${x.user_id}')" style="padding:5px 12px">Remove</button>`}</td></tr>`))}
- <h2 style="margin-top:22px">Add a team member</h2><p class="k">They must first choose <b>Staff member? Create your login</b> on the sign-in page. Then enter their email here.</p><div class="row">${f('me','Their email','')}${f('mn','Their name','')}<label>Role<select id="mr">${roles.map(r=>`<option value="${U(r)}">${U(RL(r))}</option>`).join('')}</select></label><button class="gold" onclick="addMember()">Add</button></div>
+ <div class="card"><h2>Team and access</h2>${tbl(['Name','Role',''],(m.data||[]).map(x=>`<tr><td>${U(x.name||'')}${x.user_id==window._me?' <span class="k">(you)</span>':''}</td><td><select onchange="setMemberRole('${x.user_id}',this.value)" ${x.role=='Owner'&&ROLE!='Owner'?'disabled':''}>${(x.role=='Owner'||ROLE=='Owner'?roles:roles.filter(r=>r!='Owner')).map(r=>`<option value="${U(r)}" ${r==x.role?'selected':''}>${U(RL(r))}</option>`).join('')}</select></td><td>${x.user_id==window._me||(x.role=='Owner'&&ROLE!='Owner')?'':`<button onclick="delMember('${x.user_id}')" style="padding:5px 12px">Remove</button>`}</td></tr>`))}
+ <h2 style="margin-top:22px">Add a team member</h2><p class="k">They must first choose <b>Staff member? Create your login</b> on the sign-in page. Then enter their email here.</p><div class="row">${f('me','Their email','')}${f('mn','Their name','')}<label>Role<select id="mr">${(ROLE=='Owner'?roles:roles.filter(r=>r!='Owner')).map(r=>`<option value="${U(r)}">${U(RL(r))}</option>`).join('')}</select></label><button class="gold" onclick="addMember()">Add</button></div>
  <p class="k">The Executive Director has full access. What the other roles can see and do is set under Role permissions above.</p></div>
  <div class="card"><h2>Plan and billing</h2><p>${live?'Active on the '+sub.plan+' plan until '+String(end).slice(0,10):sub.suspended?'Account suspended':'Free trial until '+String(end).slice(0,10)}</p><p class="k">Monthly UGX 35,000 · Annual UGX 360,000. To pay, quote your business code <b>${U(B.code)}</b> to Katic Media.</p></div>
  <div class="card"><h2>Recent changes</h2>${tbl(['When','Who','Change','Detail'],(lg.data||[]).map(l=>`<tr><td>${dsp(l.created_at)}</td><td>${U(((m.data||[]).find(x=>x.user_id==l.created_by)||{}).name||'')}</td><td>${U(l.action)}</td><td>${U(l.detail||'')}</td></tr>`))}</div>`};
@@ -422,15 +422,18 @@ const PG=[
  ['Purchasing',[['buy.suppliers','Suppliers','e'],['buy.orders','Purchase orders and receiving','e'],['buy.payments','Supplier payments','e']]],
  ['Expenses',[['exp.expenses','Expenses','e'],['exp.petty','Petty cash funds','e']]],
  ['Finance',[['fin.payroll','Payroll, salaries and commission pay','e']]],
+ ['Administration',[['admin','Administrator rights: Settings, team and roles, warehouses, business profile and logo','u']]],
  ['Reports',[['rep.sales','Sales reports','v'],['rep.profit','Profit, cost of goods and result','v'],['rep.salesforce','Sales force reports','v'],['rep.expenses','Expenses, payroll and commission paid','v'],['rep.payments','Payments received','v']]]];
 const CORE=['Operations Manager','Accountant','Sales Person'];
+const FULL=Object.fromEntries(PG.flatMap(([,it])=>it.map(([k,,mx])=>[k,mx=='v'?'v':'e'])));
 const DEF_PERMS={
- 'Operations Manager':{'overview.sales':'v','overview.money':'v','pos':'e','sales.quotes':'e','sales.invoices':'e','sf.orders':'e','sf.dispatch':'e','sf.balance':'e','sf.stats':'v','sf.commission':'v','customers.accounts':'e','customers.payments':'e','customers.balance':'v','stock.view':'v','stock.edit':'e','stock.prices':'v','stock.adjust':'e','buy.suppliers':'e','buy.orders':'e','buy.payments':'v','exp.expenses':'e','exp.petty':'v','rep.sales':'v','rep.salesforce':'v','rep.expenses':'v','rep.payments':'v'},
+ 'Operations Manager':FULL,
  'Accountant':{'overview.sales':'v','overview.money':'v','sales.quotes':'v','sales.invoices':'v','sf.stats':'v','sf.commission':'v','customers.accounts':'e','customers.payments':'e','customers.balance':'e','stock.view':'v','stock.prices':'v','buy.suppliers':'v','buy.orders':'v','buy.payments':'e','exp.expenses':'e','exp.petty':'e','fin.payroll':'e','rep.sales':'v','rep.profit':'v','rep.salesforce':'v','rep.expenses':'v','rep.payments':'v'},
  'Sales Person':{'overview.sales':'v','pos':'e','sales.quotes':'e','sales.invoices':'e','sf.orders':'e','customers.accounts':'v','stock.view':'v'}};
 const TAB_PERMS={overview:['overview.sales','overview.money'],pos:['pos'],sales:['sales.quotes','sales.invoices'],salespeople:['sf.orders','sf.dispatch','sf.balance','sf.stats','sf.commission'],customers:['customers.accounts'],products:['stock.view'],purchasing:['buy.suppliers','buy.orders','buy.payments'],expenses:['exp.expenses','exp.petty'],finance:['fin.payroll'],reports:['rep.sales','rep.profit','rep.salesforce','rep.expenses','rep.payments']};
 const SFKEY={orders:'sf.orders',dispatch:'sf.dispatch',balance:'sf.balance',stats:'sf.stats'};
 let PERM={},PERMROWS={};const RANK={n:0,v:1,e:2},RL=r=>r=='Owner'?'Executive Director':r;
+const isAdmin=()=>ROLE=='Owner'||RANK[PERM.admin||'n']>=2;
 const perm=(k,l='v')=>ROLE=='Owner'||RANK[PERM[k]||'n']>=RANK[l],permAny=(ks,l)=>[].concat(ks).some(k=>perm(k,l));
 const roleP=r=>PERMROWS[r]||DEF_PERMS[r]||{},roleNames=()=>[...CORE,...Object.keys(PERMROWS).filter(r=>!CORE.includes(r)&&r!='Owner')];
 async function loadPerms(){const {data}=await sb.from('role_permissions').select('role,perms');PERMROWS=Object.fromEntries((data||[]).map(r=>[r.role,r.perms||{}]))}
@@ -479,10 +482,12 @@ function guard(k,html){
   R.querySelectorAll('#rep h2').forEach(h=>{const tx=h.textContent.trim();for(const [re,key] of SECS)if(re.test(tx)&&no(key,'v')){let n=h.nextElementSibling;while(n&&n.tagName!='H2'){const x=n.nextElementSibling;n.remove();n=x}h.remove();break}})}
  return t.innerHTML}
 
-const permOpts=(mx,cur)=>[['n','No access']].concat(mx=='u'?[['e','Use']]:mx=='v'?[['v','View']]:[['v','View'],['e','Edit']]).map(([v,l])=>`<option value="${v}" ${(cur==v||(mx=='u'&&cur=='v'&&v=='e'))?'selected':''}>${l}</option>`).join('');
+const permOpts=(mx,cur0)=>{const cur=(mx=='v'&&cur0=='e')?'v':cur0;return permOpts0(mx,cur)};
+const permOpts0=(mx,cur)=>[['n','No access']].concat(mx=='u'?[['e','Use']]:mx=='v'?[['v','View']]:[['v','View'],['e','Edit']]).map(([v,l])=>`<option value="${v}" ${(cur==v||(mx=='u'&&cur=='v'&&v=='e'))?'selected':''}>${l}</option>`).join('');
 function permCard(){const roles=roleNames();return`<div class="card"><h2>Role permissions</h2><p class="k">Choose what each role can see and do. The Executive Director always has full access. View lets people see a part; Edit also lets them add, change and delete in it. These rules decide what each role sees in the app.</p>
- <div class="wrap"><table><tr><th>Permission</th>${roles.map(r=>`<th>${U(r)}${CORE.includes(r)?'':` <button onclick="delRoleP('${U(r)}')" style="padding:0 8px;background:#2c2c2e">×</button>`}</th>`).join('')}</tr>${PG.map(([m,items])=>`<tr><td colspan="${roles.length+1}" style="background:color-mix(in srgb,var(--g1) 10%,transparent)"><b>${m}</b></td></tr>`+items.map(([k,l,mx])=>`<tr><td>${l}</td>${roles.map(r=>`<td><select data-r="${U(r)}" data-k="${k}" style="min-width:100px">${permOpts(mx,roleP(r)[k]||'n')}</select></td>`).join('')}</tr>`).join('')).join('')}</table></div>
+ <div class="wrap"><table><tr><th>Permission</th>${roles.map(r=>`<th>${U(r)}${CORE.includes(r)?'':` <button onclick="delRoleP('${U(r)}')" style="padding:0 8px;background:#2c2c2e">×</button>`}<br><button onclick="fullRole('${U(r)}')" style="padding:2px 8px;font-size:11px;margin-top:4px">Same as Director</button></th>`).join('')}</tr>${PG.map(([m,items])=>`<tr><td colspan="${roles.length+1}" style="background:color-mix(in srgb,var(--g1) 10%,transparent)"><b>${m}</b></td></tr>`+items.map(([k,l,mx])=>`<tr><td>${l}</td>${roles.map(r=>`<td><select data-r="${U(r)}" data-k="${k}" style="min-width:100px">${permOpts(mx,roleP(r)[k]||'n')}</select></td>`).join('')}</tr>`).join('')).join('')}</table></div>
  <div class="row" style="margin-top:12px"><button class="gold" onclick="savePerms()">Save permissions</button><button onclick="resetPerms()">Reset to defaults</button><label style="flex:0 1 220px"><input id="nrole" placeholder="New role name"></label><button onclick="addRoleP()">Add role</button></div></div>`}
+window.fullRole=r=>{document.querySelectorAll('select[data-r]').forEach(s=>{if(s.dataset.r===r)s.value=s.options[s.options.length-1].value});toast('Set to full access. Press Save permissions to keep it.')};
 window.savePerms=async()=>{const out={};document.querySelectorAll('select[data-r]').forEach(s=>{(out[s.dataset.r]=out[s.dataset.r]||{});if(s.value!='n')out[s.dataset.r][s.dataset.k]=s.value});
  const rows=Object.entries(out).map(([role,perms])=>({business_id:B.id,role,perms}));const {error}=await sb.from('role_permissions').upsert(rows,{onConflict:'business_id,role'});if(error)return toast(error.message);await loadPerms();computePerm();toast('Permissions saved');go('settings')};
 window.resetPerms=async()=>{if(!confirm('Reset the built-in roles to their default permissions?'))return;const {error}=await sb.from('role_permissions').delete().eq('business_id',B.id).in('role',CORE);if(error)return toast(error.message);await loadPerms();toast('Defaults restored');go('settings')};
